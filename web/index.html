@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Babycall</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #111;
+      color: #eee;
+      font-family: -apple-system, system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100dvh;
+    }
+    header {
+      padding: 12px;
+      font-size: 14px;
+      opacity: 0.6;
+    }
+    #video-container {
+      width: 100%;
+      max-width: 720px;
+      aspect-ratio: 16/9;
+      background: #000;
+      position: relative;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    #status {
+      padding: 12px;
+      font-size: 14px;
+    }
+    .status-ok { color: #4a4; }
+    .status-error { color: #a44; }
+    .status-loading { color: #aa4; }
+  </style>
+</head>
+<body>
+  <header>babycall</header>
+  <div id="video-container">
+    <video id="player" autoplay muted playsinline controls></video>
+  </div>
+  <div id="status" class="status-loading">connecting...</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.light.min.js"></script>
+  <script>
+    const video = document.getElementById('player');
+    const status = document.getElementById('status');
+    const streamUrl = '/stream/stream.m3u8';
+
+    function setStatus(msg, cls) {
+      status.textContent = msg;
+      status.className = cls;
+    }
+
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+
+    if (isSafari && video.canPlayType('application/vnd.apple.mpegurl')) {
+      // Safari / iOS — native HLS
+      video.src = streamUrl;
+      video.addEventListener('loadeddata', () => setStatus('live', 'status-ok'));
+      video.addEventListener('error', (e) => {
+        console.error('Native HLS error:', e);
+        setStatus('stream error', 'status-error');
+      });
+    } else if (Hls.isSupported()) {
+      // Other browsers — hls.js
+      const hls = new Hls({
+        liveSyncDurationCount: 1,
+        liveMaxLatencyDurationCount: 3,
+        lowLatencyMode: true,
+        enableWorker: true,
+      });
+      hls.loadSource(streamUrl);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        video.play().catch(() => {
+          setStatus('tap to play', 'status-loading');
+          video.addEventListener('play', () => setStatus('live', 'status-ok'), { once: true });
+        });
+        setStatus('live', 'status-ok');
+      });
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        console.error('HLS error:', data.type, data.details, data);
+        if (data.fatal) {
+          setStatus('stream error — retrying...', 'status-error');
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            hls.recoverMediaError();
+          } else {
+            setTimeout(() => {
+              hls.loadSource(streamUrl);
+              hls.attachMedia(video);
+            }, 3000);
+          }
+        }
+      });
+    } else {
+      setStatus('HLS not supported in this browser', 'status-error');
+    }
+  </script>
+</body>
+</html>
