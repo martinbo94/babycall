@@ -133,6 +133,38 @@
       color: #f87171;
     }
 
+    #alert-banner {
+      width: 100%;
+      max-width: 720px;
+      padding: 14px 20px;
+      text-align: center;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: 10px;
+      margin-top: 12px;
+      display: none;
+    }
+
+    #alert-banner.crying {
+      display: block;
+      background: rgba(248,113,113,0.15);
+      border: 1px solid rgba(248,113,113,0.4);
+      color: #f87171;
+      animation: alert-pulse 1s ease-in-out infinite;
+    }
+
+    #alert-banner.quiet {
+      display: block;
+      background: rgba(74,222,128,0.08);
+      border: 1px solid rgba(74,222,128,0.2);
+      color: #4ade80;
+    }
+
+    @keyframes alert-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
     #clock {
       width: 100%;
       max-width: 720px;
@@ -162,6 +194,7 @@
     <button class="btn" id="btn-awake">Skjerm p&aring;</button>
   </div>
 
+  <div id="alert-banner"></div>
   <div id="clock"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.light.min.js"></script>
@@ -273,6 +306,58 @@
     } else {
       setStatus('ikke støttet', 'status-error');
     }
+
+    // Cry detection via SSE
+    const alertBanner = document.getElementById('alert-banner');
+    let alertTimeout = null;
+
+    // Alert sound — generated tone (no external file needed)
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playAlertSound() {
+      if (video.muted) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = 880;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.8);
+    }
+
+    function showAlert(event) {
+      if (event.type === 'cry') {
+        alertBanner.textContent = 'Gråt oppdaget (' + Math.round(event.confidence * 100) + '%)';
+        alertBanner.className = 'crying';
+        playAlertSound();
+
+        clearTimeout(alertTimeout);
+        alertTimeout = setTimeout(() => {
+          alertBanner.className = 'quiet';
+          alertBanner.textContent = 'Rolig';
+        }, 10000);
+      } else {
+        if (!alertTimeout) {
+          alertBanner.className = 'quiet';
+          alertBanner.textContent = 'Rolig';
+        }
+      }
+    }
+
+    const evtSource = new EventSource('/events');
+    evtSource.onmessage = (e) => {
+      try {
+        const event = JSON.parse(e.data);
+        showAlert(event);
+      } catch (err) {
+        console.error('SSE parse error:', err);
+      }
+    };
+    evtSource.onerror = () => {
+      console.warn('SSE connection lost, reconnecting...');
+    };
   </script>
 </body>
 </html>

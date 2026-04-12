@@ -1,0 +1,15 @@
+[Unit]
+Description=Babycall cry detection
+After=network-online.target
+
+[Service]
+Type=simple
+User=martinbo94
+ExecStart=/usr/bin/python3 /home/martinbo94/babycall/detection/detect.py --simulate
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Install]
+WantedBy=multi-user.target
