@@ -7,6 +7,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0a0a0f">
   <title>Babycall</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -165,6 +168,91 @@
       50% { opacity: 0.6; }
     }
 
+    #timeline {
+      width: 100%;
+      max-width: 720px;
+      margin-top: 20px;
+      padding: 0 20px;
+    }
+
+    #timeline h2 {
+      font-size: 14px;
+      font-weight: 500;
+      color: #888;
+      margin-bottom: 8px;
+    }
+
+    #timeline-canvas {
+      width: 100%;
+      height: 150px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+    }
+
+    #timeline-stats {
+      display: flex;
+      justify-content: space-around;
+      padding: 10px 0;
+      font-size: 12px;
+      color: #777;
+    }
+
+    #timeline-stats span {
+      text-align: center;
+    }
+
+    #timeline-stats strong {
+      display: block;
+      font-size: 18px;
+      color: #ddd;
+      font-weight: 600;
+    }
+
+    #cry-log {
+      width: 100%;
+      max-width: 720px;
+      margin-top: 12px;
+      padding: 0 20px;
+    }
+
+    #cry-log h2 {
+      font-size: 14px;
+      font-weight: 500;
+      color: #888;
+      margin-bottom: 8px;
+    }
+
+    #cry-log-list {
+      max-height: 200px;
+      overflow-y: auto;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+      background: rgba(255,255,255,0.03);
+    }
+
+    .log-entry {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 12px;
+      font-size: 13px;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .log-entry:last-child { border-bottom: none; }
+
+    .log-time { color: #999; }
+    .log-conf { color: #f87171; font-weight: 500; }
+
+    #last-cry {
+      width: 100%;
+      max-width: 720px;
+      padding: 6px 20px;
+      font-size: 12px;
+      color: #666;
+      text-align: center;
+    }
+
     #clock {
       width: 100%;
       max-width: 720px;
@@ -191,10 +279,28 @@
   <div class="controls">
     <button class="btn btn-muted" id="btn-mute">Lyd av</button>
     <button class="btn" id="btn-fullscreen">Fullskjerm</button>
-    <button class="btn" id="btn-awake">Skjerm p&aring;</button>
+    <button class="btn" id="btn-awake">Skjerm av</button>
+    <button class="btn" id="btn-push">Varsling</button>
   </div>
 
   <div id="alert-banner"></div>
+  <div id="last-cry"></div>
+
+  <div id="timeline">
+    <h2>Gråt per time (siste 24t)</h2>
+    <canvas id="timeline-canvas"></canvas>
+    <div id="timeline-stats">
+      <span>Antall gråt<strong id="stat-count">-</strong></span>
+      <span>Rolig tid<strong id="stat-quiet">-</strong></span>
+      <span>Lengste rolige<strong id="stat-longest">-</strong></span>
+    </div>
+  </div>
+
+  <div id="cry-log">
+    <h2>Hendelseslogg</h2>
+    <div id="cry-log-list"></div>
+  </div>
+
   <div id="clock"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.light.min.js"></script>
@@ -259,7 +365,7 @@
       } else {
         noSleep.disable();
         btnAwake.classList.remove('btn-active');
-        btnAwake.textContent = 'Skjerm på';
+        btnAwake.textContent = 'Skjerm av';
       }
     });
 
@@ -327,10 +433,17 @@
       osc.stop(audioCtx.currentTime + 0.8);
     }
 
+    const lastCryEl = document.getElementById('last-cry');
+
+    function formatTime(ts) {
+      return new Date(ts * 1000).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
     function showAlert(event) {
       if (event.type === 'cry') {
         alertBanner.textContent = 'Gråt oppdaget (' + Math.round(event.confidence * 100) + '%)';
         alertBanner.className = 'crying';
+        lastCryEl.textContent = 'Siste gråt: ' + formatTime(event.ts);
         playAlertSound();
 
         clearTimeout(alertTimeout);
@@ -358,6 +471,217 @@
     evtSource.onerror = () => {
       console.warn('SSE connection lost, reconnecting...');
     };
+
+    // Timeline chart
+    const canvas = document.getElementById('timeline-canvas');
+    const ctx = canvas.getContext('2d');
+
+    function drawTimeline(events) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+      const W = rect.width;
+      const H = rect.height;
+
+      const padL = 28;
+      const padB = 20;
+      const padT = 8;
+      const padR = 4;
+      const chartW = W - padL - padR;
+      const chartH = H - padB - padT;
+
+      ctx.clearRect(0, 0, W, H);
+
+      const now = Date.now() / 1000;
+      const span = 24 * 3600;
+      const start = now - span;
+
+      // Bucket events into hours
+      const buckets = new Array(24).fill(0);
+      events.forEach(e => {
+        const hoursAgo = (now - e.ts) / 3600;
+        const bucket = Math.floor(hoursAgo);
+        if (bucket >= 0 && bucket < 24) buckets[bucket]++;
+      });
+      const maxCount = Math.max(...buckets, 1);
+
+      // Y axis labels + grid
+      ctx.font = '9px -apple-system, system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      const ySteps = maxCount <= 5 ? maxCount : Math.min(5, Math.ceil(maxCount / 2));
+      for (let i = 1; i <= ySteps; i++) {
+        const val = Math.round((maxCount / ySteps) * i);
+        const y = padT + chartH * (1 - val / maxCount);
+        ctx.fillStyle = '#555';
+        ctx.fillText(val.toString(), padL - 4, y);
+        ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(W - padR, y);
+        ctx.stroke();
+      }
+
+      // Axis lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, padT);
+      ctx.lineTo(padL, padT + chartH);
+      ctx.lineTo(W - padR, padT + chartH);
+      ctx.stroke();
+
+      // Draw bars (one per hour, newest on right)
+      const barGap = 2;
+      const barW = (chartW - barGap * 24) / 24;
+
+      for (let i = 0; i < 24; i++) {
+        const bucket = 23 - i; // oldest on left, newest on right
+        const count = buckets[bucket];
+        const x = padL + i * (barW + barGap) + barGap / 2;
+        const barH = count > 0 ? Math.max(3, (count / maxCount) * chartH) : 0;
+
+        if (barH > 0) {
+          const intensity = 0.4 + 0.6 * (count / maxCount);
+          ctx.fillStyle = `rgba(248, 113, 113, ${intensity})`;
+          ctx.fillRect(x, padT + chartH - barH, barW, barH);
+        }
+
+        // X axis labels (every 3 hours)
+        if (bucket % 3 === 0) {
+          const hourTs = now - bucket * 3600;
+          const d = new Date(hourTs * 1000);
+          ctx.fillStyle = '#555';
+          ctx.font = '9px -apple-system, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(d.getHours().toString().padStart(2, '0') + ':00', x + barW / 2, padT + chartH + 4);
+        }
+      }
+
+      // Stats
+      document.getElementById('stat-count').textContent = events.length;
+
+      if (events.length > 0) {
+        let cryMinutes = events.length * 0.5;
+        let quietPct = Math.max(0, Math.round((1 - cryMinutes / (span / 60)) * 100));
+        document.getElementById('stat-quiet').textContent = quietPct + '%';
+
+        const sorted = [...events].sort((a, b) => a.ts - b.ts);
+        let longestGap = sorted[0].ts - start;
+        for (let i = 1; i < sorted.length; i++) {
+          longestGap = Math.max(longestGap, sorted[i].ts - sorted[i - 1].ts);
+        }
+        longestGap = Math.max(longestGap, now - sorted[sorted.length - 1].ts);
+
+        const gapH = Math.floor(longestGap / 3600);
+        const gapM = Math.floor((longestGap % 3600) / 60);
+        document.getElementById('stat-longest').textContent =
+          gapH > 0 ? gapH + 't ' + gapM + 'm' : gapM + 'm';
+      } else {
+        document.getElementById('stat-quiet').textContent = '100%';
+        document.getElementById('stat-longest').textContent = '24t';
+      }
+
+      // Event log
+      const logList = document.getElementById('cry-log-list');
+      const reversed = [...events].sort((a, b) => b.ts - a.ts);
+      logList.innerHTML = reversed.slice(0, 50).map(e => {
+        const t = new Date(e.ts * 1000);
+        const time = t.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const date = t.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
+        const conf = Math.round(e.confidence * 100);
+        return `<div class="log-entry"><span class="log-time">${date} ${time}</span><span class="log-conf">${conf}%</span></div>`;
+      }).join('');
+
+      if (events.length === 0) {
+        logList.innerHTML = '<div class="log-entry"><span class="log-time">Ingen hendelser ennå</span></div>';
+      }
+    }
+
+    function loadTimeline() {
+      fetch('/api/cry-log?hours=24')
+        .then(r => r.json())
+        .then(events => drawTimeline(events))
+        .catch(err => console.warn('Timeline fetch failed:', err));
+    }
+
+    loadTimeline();
+    setInterval(loadTimeline, 30000); // Refresh every 30s
+
+    // Push notifications
+    const btnPush = document.getElementById('btn-push');
+
+    async function setupPush() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        btnPush.textContent = 'Ikke støttet';
+        btnPush.disabled = true;
+        return;
+      }
+
+      const reg = await navigator.serviceWorker.register('/sw.js');
+
+      function updatePushBtn(on) {
+        btnPush.textContent = on ? 'Varsling på' : 'Varsling av';
+        btnPush.classList.toggle('btn-active', on);
+        btnPush.classList.toggle('btn-muted', !on);
+      }
+
+      const existing = await reg.pushManager.getSubscription();
+      updatePushBtn(!!existing);
+
+      btnPush.addEventListener('click', async () => {
+        const sub = await reg.pushManager.getSubscription();
+
+        if (sub) {
+          // Unsubscribe
+          await sub.unsubscribe();
+          updatePushBtn(false);
+          return;
+        }
+
+        // Subscribe
+        btnPush.textContent = 'Kobler til...';
+        try {
+          const permission = await Notification.requestPermission();
+          if (permission !== 'granted') {
+            btnPush.textContent = 'Avslått';
+            btnPush.classList.add('btn-muted');
+            return;
+          }
+
+          const res = await fetch('/api/vapid-public-key');
+          const { key } = await res.json();
+
+          const padding = '='.repeat((4 - key.length % 4) % 4);
+          const base64 = (key + padding).replace(/-/g, '+').replace(/_/g, '/');
+          const rawKey = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+
+          const newSub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: rawKey,
+          });
+
+          await fetch('/api/push-subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newSub.toJSON()),
+          });
+
+          updatePushBtn(true);
+        } catch (err) {
+          console.error('Push subscription failed:', err);
+          btnPush.textContent = 'Feil';
+          btnPush.classList.add('btn-muted');
+        }
+      });
+    }
+
+    setupPush();
   </script>
 </body>
 </html>

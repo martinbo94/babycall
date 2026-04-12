@@ -44,11 +44,13 @@ first backend; ntfy/push backends plug in later without changing detection.
 
 ## Future (not v1)
 
-- Push notifications via self-hosted ntfy (phone-in-pocket alerts)
+- Telegram bot for "phone in pocket" cry alerts (easiest push notification path — just HTTP POST from detect.py, both parents add the bot)
 - Night vision (IR LED board)
 - Two-way audio
 - Recording / clip saving
 - Tailscale for remote access
+- HTTPS (self-signed) — needed if we ever want PWA, nice-to-have otherwise
+- Cry reason classification (hungry/tired/pain) via Donate-a-Cry fine-tuned model — experimental
 
 ## Tech Stack
 

@@ -3,35 +3,116 @@
 SSE server for babycall detection events.
 
 Watches the events JSON-lines file and streams new events to connected
-browsers via Server-Sent Events.
+browsers via Server-Sent Events. Also handles push notification subscriptions
+and sends Web Push alerts on cry detection.
 
-Runs on port 8080, proxied by nginx at /events.
+Runs on port 8080, proxied by nginx at /events and /api/.
 """
 
 import json
 import os
 import time
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from socketserver import ThreadingMixIn
+from pathlib import Path
 from threading import Thread, Lock
 
 EVENTS_FILE = "/run/shm/babycall/events.jsonl"
+CRY_LOG_FILE = "/run/shm/babycall/cry_log.jsonl"
+SUBSCRIPTIONS_FILE = "/run/shm/babycall/push_subscriptions.json"
+VAPID_FILE = Path(__file__).parent / "vapid_keys.env"
 PORT = 8080
 
-# Shared state: latest event
+# Shared state
 latest_event = {"ts": 0, "type": "quiet", "confidence": 0.0}
 latest_lock = Lock()
+subscriptions = []
+subscriptions_lock = Lock()
+
+# VAPID config
+vapid_private_key = ""
+vapid_email = ""
+
+
+def load_vapid():
+    global vapid_private_key, vapid_email
+    try:
+        with open(VAPID_FILE) as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("VAPID_PRIVATE_KEY="):
+                    vapid_private_key = line.split("=", 1)[1]
+                elif line.startswith("VAPID_EMAIL="):
+                    vapid_email = line.split("=", 1)[1]
+        print(f"[push] VAPID keys loaded")
+    except FileNotFoundError:
+        print(f"[push] Warning: {VAPID_FILE} not found, push disabled")
+
+
+def load_subscriptions():
+    global subscriptions
+    try:
+        with open(SUBSCRIPTIONS_FILE) as f:
+            subscriptions = json.load(f)
+        print(f"[push] Loaded {len(subscriptions)} subscriptions")
+    except (FileNotFoundError, json.JSONDecodeError):
+        subscriptions = []
+
+
+def save_subscriptions():
+    with open(SUBSCRIPTIONS_FILE, "w") as f:
+        json.dump(subscriptions, f)
+
+
+def send_push_notification(title, body):
+    """Send Web Push notification to all subscribers."""
+    if not vapid_private_key:
+        return
+
+    try:
+        from pywebpush import webpush, WebPushException
+    except ImportError:
+        print("[push] pywebpush not installed, skipping push")
+        return
+
+    payload = json.dumps({"title": title, "body": body})
+    failed = []
+
+    with subscriptions_lock:
+        for i, sub in enumerate(subscriptions):
+            try:
+                webpush(
+                    subscription_info=sub,
+                    data=payload,
+                    vapid_private_key=vapid_private_key,
+                    vapid_claims={"sub": vapid_email},
+                )
+            except WebPushException as e:
+                if e.response and e.response.status_code in (404, 410):
+                    failed.append(i)
+                else:
+                    print(f"[push] Error sending to subscriber {i}: {e}")
+            except Exception as e:
+                print(f"[push] Error: {e}")
+
+        # Remove expired subscriptions
+        for i in reversed(failed):
+            subscriptions.pop(i)
+        if failed:
+            save_subscriptions()
+            print(f"[push] Removed {len(failed)} expired subscriptions")
 
 
 def watch_events():
-    """Tail the events file and update latest_event."""
+    """Tail the events file, update latest_event, and trigger push on cry."""
     global latest_event
     last_pos = 0
     last_inode = None
+    last_push_time = 0
 
     while True:
         try:
             stat = os.stat(EVENTS_FILE)
-            # Detect file truncation or rotation
             if stat.st_ino != last_inode or stat.st_size < last_pos:
                 last_pos = 0
                 last_inode = stat.st_ino
@@ -45,6 +126,18 @@ def watch_events():
                             event = json.loads(line)
                             with latest_lock:
                                 latest_event = event
+
+                            # Send push on cry (with cooldown)
+                            now = time.time()
+                            if event.get("type") == "cry" and (now - last_push_time) > 30:
+                                last_push_time = now
+                                conf = round(event.get("confidence", 0) * 100)
+                                Thread(
+                                    target=send_push_notification,
+                                    args=("Babycall", f"Gråt oppdaget ({conf}%)"),
+                                    daemon=True,
+                                ).start()
+
                         except json.JSONDecodeError:
                             pass
                 last_pos = f.tell()
@@ -82,6 +175,12 @@ class SSEHandler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
+        elif self.path.startswith("/api/cry-log"):
+            self.serve_cry_log()
+
+        elif self.path == "/api/vapid-public-key":
+            self.serve_vapid_key()
+
         elif self.path == "/health":
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -94,18 +193,100 @@ class SSEHandler(BaseHTTPRequestHandler):
             self.send_response(404)
             self.end_headers()
 
+    def do_POST(self):
+        if self.path == "/api/push-subscribe":
+            self.handle_subscribe()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def serve_vapid_key(self):
+        """Return the VAPID public key for push subscription."""
+        try:
+            with open(VAPID_FILE) as f:
+                for line in f:
+                    if line.startswith("VAPID_PUBLIC_KEY="):
+                        key = line.strip().split("=", 1)[1]
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.end_headers()
+                        self.wfile.write(json.dumps({"key": key}).encode())
+                        return
+        except FileNotFoundError:
+            pass
+        self.send_response(500)
+        self.end_headers()
+
+    def handle_subscribe(self):
+        """Store a push subscription."""
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length)
+        try:
+            sub = json.loads(body)
+        except json.JSONDecodeError:
+            self.send_response(400)
+            self.end_headers()
+            return
+
+        with subscriptions_lock:
+            # Avoid duplicates
+            endpoints = [s.get("endpoint") for s in subscriptions]
+            if sub.get("endpoint") not in endpoints:
+                subscriptions.append(sub)
+                save_subscriptions()
+                print(f"[push] New subscription, total: {len(subscriptions)}")
+
+        self.send_response(201)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps({"ok": True}).encode())
+
+    def serve_cry_log(self):
+        """Return cry history as JSON array. Optional ?hours=N parameter."""
+        from urllib.parse import urlparse, parse_qs
+        params = parse_qs(urlparse(self.path).query)
+        hours = float(params.get("hours", [24])[0])
+        cutoff = time.time() - (hours * 3600)
+
+        events = []
+        try:
+            with open(CRY_LOG_FILE, "r") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                        if event["ts"] >= cutoff:
+                            events.append(event)
+                    except json.JSONDecodeError:
+                        pass
+        except FileNotFoundError:
+            pass
+
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(json.dumps(events).encode())
+
     def log_message(self, format, *args):
-        # Suppress default request logging
         pass
 
 
+class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
+    daemon_threads = True
+
+
 def main():
-    # Start file watcher in background
+    load_vapid()
+    load_subscriptions()
+
     watcher = Thread(target=watch_events, daemon=True)
     watcher.start()
 
     print(f"[sse] Serving on port {PORT}")
-    server = HTTPServer(("0.0.0.0", PORT), SSEHandler)
+    server = ThreadedHTTPServer(("0.0.0.0", PORT), SSEHandler)
     server.serve_forever()
 
 
