@@ -1,77 +1,246 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="no">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0a0a0f">
   <title>Babycall</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
+
     body {
-      background: #111;
-      color: #eee;
-      font-family: -apple-system, system-ui, sans-serif;
+      background: #0a0a0f;
+      color: #e0e0e0;
+      font-family: -apple-system, system-ui, 'Segoe UI', sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
       min-height: 100dvh;
+      padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
+
     header {
-      padding: 12px;
-      font-size: 14px;
-      opacity: 0.6;
+      width: 100%;
+      max-width: 720px;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
+
+    .title {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    #status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 4px 10px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.06);
+    }
+
+    #status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #555;
+    }
+
+    .status-ok #status-dot {
+      background: #4ade80;
+      box-shadow: 0 0 6px #4ade8088;
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    .status-error #status-dot {
+      background: #f87171;
+      box-shadow: 0 0 6px #f8717188;
+    }
+
+    .status-loading #status-dot {
+      background: #facc15;
+      box-shadow: 0 0 6px #facc1588;
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
     #video-container {
       width: 100%;
       max-width: 720px;
       aspect-ratio: 16/9;
       background: #000;
+      border-radius: 12px;
+      overflow: hidden;
       position: relative;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.5);
     }
+
     video {
       width: 100%;
       height: 100%;
       object-fit: contain;
     }
-    #status {
-      padding: 12px;
-      font-size: 14px;
+
+    .controls {
+      width: 100%;
+      max-width: 720px;
+      padding: 16px 4px;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
     }
-    .status-ok { color: #4a4; }
-    .status-error { color: #a44; }
-    .status-loading { color: #aa4; }
+
+    .btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: #ccc;
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .btn:active { background: rgba(255,255,255,0.16); }
+
+    .btn-active {
+      background: rgba(74,222,128,0.12);
+      border-color: rgba(74,222,128,0.3);
+      color: #4ade80;
+    }
+
+    .btn-muted {
+      background: rgba(248,113,113,0.12);
+      border-color: rgba(248,113,113,0.3);
+      color: #f87171;
+    }
+
+    #clock {
+      width: 100%;
+      max-width: 720px;
+      padding: 8px 20px;
+      font-size: 12px;
+      color: #555;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
-  <header>babycall</header>
+  <header>
+    <span class="title">Babycall</span>
+    <div id="status-badge" class="status-loading">
+      <span id="status-dot"></span>
+      <span id="status-text">kobler til</span>
+    </div>
+  </header>
+
   <div id="video-container">
     <video id="player" autoplay muted playsinline controls></video>
   </div>
-  <div id="status" class="status-loading">connecting...</div>
+
+  <div class="controls">
+    <button class="btn btn-muted" id="btn-mute">Lyd av</button>
+    <button class="btn" id="btn-fullscreen">Fullskjerm</button>
+    <button class="btn" id="btn-awake">Skjerm p&aring;</button>
+  </div>
+
+  <div id="clock"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.light.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/nosleep.js@0.12.0/dist/NoSleep.min.js"></script>
   <script>
     const video = document.getElementById('player');
-    const status = document.getElementById('status');
+    const statusBadge = document.getElementById('status-badge');
+    const statusText = document.getElementById('status-text');
+    const clockEl = document.getElementById('clock');
     const streamUrl = '/stream/stream.m3u8';
 
+    // Status
     function setStatus(msg, cls) {
-      status.textContent = msg;
-      status.className = cls;
+      statusText.textContent = msg;
+      statusBadge.className = cls;
     }
 
+    // Clock
+    function updateClock() {
+      const now = new Date();
+      clockEl.textContent = now.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
+    }
+    updateClock();
+    setInterval(updateClock, 10000);
+
+    // Mute toggle
+    const btnMute = document.getElementById('btn-mute');
+    function updateMuteBtn() {
+      if (video.muted) {
+        btnMute.textContent = 'Lyd av';
+        btnMute.classList.add('btn-muted');
+        btnMute.classList.remove('btn-active');
+      } else {
+        btnMute.textContent = 'Lyd på';
+        btnMute.classList.remove('btn-muted');
+        btnMute.classList.add('btn-active');
+      }
+    }
+    btnMute.addEventListener('click', () => {
+      video.muted = !video.muted;
+      updateMuteBtn();
+    });
+
+    // Fullscreen
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      const el = document.getElementById('video-container');
+      if (el.requestFullscreen) el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else video.webkitEnterFullscreen?.();
+    });
+
+    // NoSleep (keep screen on)
+    const noSleep = new NoSleep();
+    const btnAwake = document.getElementById('btn-awake');
+    let awake = false;
+    btnAwake.addEventListener('click', () => {
+      awake = !awake;
+      if (awake) {
+        noSleep.enable();
+        btnAwake.classList.add('btn-active');
+        btnAwake.textContent = 'Skjerm på';
+      } else {
+        noSleep.disable();
+        btnAwake.classList.remove('btn-active');
+        btnAwake.textContent = 'Skjerm på';
+      }
+    });
+
+    // HLS stream
     const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 
     if (isSafari && video.canPlayType('application/vnd.apple.mpegurl')) {
-      // Safari / iOS — native HLS
       video.src = streamUrl;
-      video.addEventListener('loadeddata', () => setStatus('live', 'status-ok'));
+      video.addEventListener('loadeddata', () => setStatus('direkte', 'status-ok'));
       video.addEventListener('error', (e) => {
         console.error('Native HLS error:', e);
-        setStatus('stream error', 'status-error');
+        setStatus('feil', 'status-error');
       });
     } else if (Hls.isSupported()) {
-      // Other browsers — hls.js
       const hls = new Hls({
         liveSyncDurationCount: 1,
         liveMaxLatencyDurationCount: 3,
@@ -82,15 +251,15 @@
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         video.play().catch(() => {
-          setStatus('tap to play', 'status-loading');
-          video.addEventListener('play', () => setStatus('live', 'status-ok'), { once: true });
+          setStatus('trykk for å spille', 'status-loading');
+          video.addEventListener('play', () => setStatus('direkte', 'status-ok'), { once: true });
         });
-        setStatus('live', 'status-ok');
+        setStatus('direkte', 'status-ok');
       });
       hls.on(Hls.Events.ERROR, (_, data) => {
         console.error('HLS error:', data.type, data.details, data);
         if (data.fatal) {
-          setStatus('stream error — retrying...', 'status-error');
+          setStatus('prøver igjen', 'status-error');
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             hls.recoverMediaError();
           } else {
@@ -102,7 +271,7 @@
         }
       });
     } else {
-      setStatus('HLS not supported in this browser', 'status-error');
+      setStatus('ikke støttet', 'status-error');
     }
   </script>
 </body>

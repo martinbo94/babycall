@@ -15,11 +15,11 @@ ssh "$PI" "sudo cp $REMOTE_DIR/pi/nginx.conf /etc/nginx/sites-available/babycall
   && sudo nginx -t \
   && sudo systemctl reload nginx"
 
-echo "=== Installing stream service ==="
+echo "=== Installing and restarting stream service ==="
 ssh "$PI" "sudo cp $REMOTE_DIR/pi/babycall-stream.service /etc/systemd/system/ \
   && sudo systemctl daemon-reload \
-  && sudo systemctl enable babycall-stream"
+  && sudo systemctl enable babycall-stream \
+  && sudo systemctl restart babycall-stream"
 
 echo "=== Done ==="
-echo "Run on Pi:  sudo systemctl start babycall-stream"
-echo "Then open:  http://babycall.local"
+echo "Open:  http://babycall.local"

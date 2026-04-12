@@ -1,13 +1,22 @@
 [Unit]
 Description=Babycall video stream
-After=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=martinbo94
+ExecStartPre=/bin/mkdir -p /run/shm/babycall
 ExecStart=/home/martinbo94/babycall/stream/start.sh
-Restart=on-failure
-RestartSec=3
+Restart=always
+RestartSec=5
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+# Restart limits: max 5 restarts in 60s, then stop trying
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Install]
 WantedBy=multi-user.target
