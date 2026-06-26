@@ -1,3 +1,5 @@
 numpy
-tflite-runtime
+# ai-edge-litert: Google's modern TFLite runtime (replaces tflite-runtime,
+# which has no Python 3.13 wheels). tflite-runtime kept as fallback only.
+ai-edge-litert
 pywebpush

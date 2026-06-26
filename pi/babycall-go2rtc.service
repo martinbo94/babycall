@@ -1,0 +1,21 @@
+[Unit]
+Description=Babycall go2rtc WebRTC stream (camera + mic)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=martinbo94
+WorkingDirectory=/home/martinbo94
+# go2rtc owns the camera (rpicam-vid) and mic (babymic dsnoop) and serves
+# WebRTC. Replaces the old ffmpeg->HLS babycall-stream pipeline, which could
+# not mux the two free-running capture clocks without segment ballooning
+# (see LATENCY.md iter 8). The binary is fetched by deploy.sh if missing.
+ExecStart=/home/martinbo94/go2rtc -config /home/martinbo94/babycall/stream/go2rtc.yaml
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

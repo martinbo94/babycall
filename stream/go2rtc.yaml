@@ -1,0 +1,39 @@
+# go2rtc config for babycall — WebRTC low-latency stream to iPhone Safari.
+#
+# Why go2rtc instead of ffmpeg->HLS: muxing the live camera (libcamera clock)
+# and the live USB mic (ALSA clock) as two independent inputs into one ffmpeg
+# makes ffmpeg's sync queue periodically dump ~5s "balloon" segments it can't
+# reconcile (see LATENCY.md iter 8). go2rtc owns the A/V merge and does its own
+# RTP timestamping (single authoritative clock, like OBS), so there's no segment
+# ballooning — and WebRTC delivery is ~0.3-0.5s vs HLS's ~18s.
+#
+# Video: rpicam-vid raw H.264 is passed through UNTOUCHED (no transcode -> low
+#        Pi CPU); go2rtc packages it into WebRTC.
+# Audio: ffmpeg captures the shared `babymic` dsnoop device and encodes Opus
+#        (mandatory for Safari WebRTC — it won't accept AAC). Reading babymic
+#        (not raw hw:) keeps the mic shared with the cry detector.
+
+api:
+  listen: ":1984"
+
+webrtc:
+  listen: ":8555"
+  candidates:
+    - 10.0.0.27:8555   # Pi LAN IP — host ICE candidate for same-LAN clients
+
+streams:
+  # Primary angle: CSI camera (H.264 passthrough, no transcode) + mic audio.
+  babycam:
+    - exec:rpicam-vid -t 0 --nopreview --inline --width 1280 --height 720 --framerate 24 --bitrate 2000000 --intra 12 -o -
+    - exec:ffmpeg -hide_banner -f alsa -ac 1 -ar 16000 -i babymic -c:a libopus -ar 48000 -ac 1 -b:a 32k -f rtsp {output}
+  # Second angle: C270 USB webcam (video-only — audio stays on babycam). The
+  # C270 has no onboard H.264, so MJPEG is decoded and re-encoded. Trying the
+  # hardware encoder (h264_v4l2m2m) first; falls back to libx264 if the Pi's
+  # single encode block can't run a 2nd context alongside rpicam-vid.
+  babycam2:
+    # Raw YUYV input (the C270's MJPEG delivers corrupt frames that stall the
+    # decoder) + software libx264 baseline — the most WebRTC-compatible H.264.
+    # The Pi 4 HW encoder (h264_v4l2m2m) emitted High profile without reliable
+    # inline SPS/PPS, which froze WebRTC; libx264 baseline + frequent keyframes
+    # (-g 15 = 1s) packetizes cleanly. Cheap at 640x480@15 given the CPU budget.
+    - exec:ffmpeg -hide_banner -f v4l2 -input_format yuyv422 -video_size 640x480 -framerate 15 -i /dev/video1 -c:v libx264 -profile:v baseline -level 3.1 -preset ultrafast -tune zerolatency -g 15 -pix_fmt yuv420p -f rtsp {output}
