@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#0a0a0f">
+  <meta name="theme-color" content="#1c1722">
   <title>Babycall</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -14,272 +14,214 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
+    :root {
+      --bg-top: #3a2b42;
+      --bg-1: #2a2030;
+      --bg-2: #1c1722;
+      --surface: rgba(255,255,255,0.055);
+      --surface-2: rgba(255,255,255,0.09);
+      --inset: rgba(0,0,0,0.18);
+      --border: rgba(255,255,255,0.10);
+      --text: #f4edf3;
+      --muted: #b9abc0;
+      --faint: #8a7d92;
+      --peach: #ffb59e;
+      --lilac: #c9b6f5;
+      --mint: #93e6c7;
+      --coral: #ff8f8f;
+      --radius: 22px;
+      --radius-sm: 14px;
+    }
+
+    html { font-size: 16px; background: var(--bg-2); }
+
     body {
-      background: #0a0a0f;
-      color: #e0e0e0;
+      background: radial-gradient(1100px 600px at 50% -6%, var(--bg-top) 0%, var(--bg-1) 45%, var(--bg-2) 100%) var(--bg-2) no-repeat;
+      color: var(--text);
       font-family: -apple-system, system-ui, 'Segoe UI', sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
       min-height: 100dvh;
-      padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      padding: 0 16px 32px;
+      padding-left: max(16px, env(safe-area-inset-left));
+      padding-right: max(16px, env(safe-area-inset-right));
+      padding-bottom: max(32px, env(safe-area-inset-bottom));
     }
 
     header {
-      width: 100%;
-      max-width: 720px;
-      padding: 16px 20px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      width: 100%; max-width: 720px;
+      padding: 22px 6px 14px;
+      display: flex; justify-content: space-between; align-items: center;
     }
 
     .title {
-      font-size: 18px;
-      font-weight: 600;
-      letter-spacing: 0.5px;
+      font-size: 22px; font-weight: 700; letter-spacing: 0.2px;
+      display: flex; align-items: center; gap: 9px;
     }
+    .title::before { content: "🍼"; font-size: 22px; }
+
+    .header-right { display: flex; align-items: center; }
 
     #status-badge {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      font-weight: 500;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      padding: 4px 10px;
-      border-radius: 12px;
-      background: rgba(255,255,255,0.06);
+      display: flex; align-items: center; gap: 7px;
+      font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px;
+      padding: 7px 13px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--muted);
     }
 
-    #status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #555;
-    }
+    #status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+    .status-ok { color: var(--mint); }
+    .status-ok #status-dot { background: var(--mint); box-shadow: 0 0 8px var(--mint); animation: pulse 2.4s ease-in-out infinite; }
+    .status-error { color: var(--coral); }
+    .status-error #status-dot { background: var(--coral); box-shadow: 0 0 8px var(--coral); }
+    .status-loading { color: var(--peach); }
+    .status-loading #status-dot { background: var(--peach); box-shadow: 0 0 8px var(--peach); animation: pulse 1s ease-in-out infinite; }
 
-    .status-ok #status-dot {
-      background: #4ade80;
-      box-shadow: 0 0 6px #4ade8088;
-      animation: pulse 2s ease-in-out infinite;
-    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-    .status-error #status-dot {
-      background: #f87171;
-      box-shadow: 0 0 6px #f8717188;
-    }
-
-    .status-loading #status-dot {
-      background: #facc15;
-      box-shadow: 0 0 6px #facc1588;
-      animation: pulse 1s ease-in-out infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.4; }
-    }
-
-    #video-container {
-      width: 100%;
-      max-width: 720px;
-      aspect-ratio: 16/9;
+    #video-container, #video-container-2 {
+      width: 100%; max-width: 720px;
       background: #000;
-      border-radius: 12px;
-      overflow: hidden;
-      position: relative;
-      box-shadow: 0 4px 24px rgba(0,0,0,0.5);
+      border-radius: var(--radius);
+      overflow: hidden; position: relative;
+      box-shadow: 0 12px 34px rgba(0,0,0,0.45);
+      border: 1px solid var(--border);
     }
+    #video-container { aspect-ratio: 16/9; }
+    #video-container-2 { aspect-ratio: 4/3; max-width: 440px; margin-top: 14px; }
 
-    video {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
+    video-stream { display: block; width: 100%; height: 100%; }
+    video, video-stream video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+    video::-webkit-media-controls,
+    video::-webkit-media-controls-enclosure,
+    video::-webkit-media-controls-panel,
+    video::-internal-media-controls-overflow-button { display: none !important; }
+    video::-webkit-media-controls-start-playback-button { display: none !important; }
+
+    #live-pill, .cam-label {
+      position: absolute; top: 12px;
+      display: flex; align-items: center; gap: 7px;
+      padding: 6px 12px; border-radius: 999px;
+      background: rgba(20,12,20,0.5);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: #fff;
+      pointer-events: none;
     }
+    #live-pill { left: 12px; }
+    .cam-label { right: 12px; font-weight: 600; color: #f3e9f1; }
+    #live-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--coral); box-shadow: 0 0 8px var(--coral); animation: pulse 1.5s ease-in-out infinite; }
+    #live-pill.offline .dot { background: var(--faint); box-shadow: none; animation: none; }
+
+    #tap-to-play {
+      position: absolute; inset: 0; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(20,12,20,0.55); cursor: pointer;
+      font-size: 15px; color: #fff; letter-spacing: 0.3px;
+    }
+    #tap-to-play.visible { display: flex; }
 
     .controls {
-      width: 100%;
-      max-width: 720px;
-      padding: 16px 4px;
-      display: flex;
-      justify-content: center;
-      gap: 12px;
+      width: 100%; max-width: 720px; padding: 18px 0 4px;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
     }
 
     .btn {
-      background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(255,255,255,0.1);
-      color: #ccc;
-      padding: 10px 20px;
-      border-radius: 10px;
-      font-size: 14px;
-      font-family: inherit;
-      cursor: pointer;
-      transition: background 0.15s, color 0.15s;
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      padding: 11px 18px; border-radius: 999px;
+      font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s, color 0.15s, border-color 0.15s;
       -webkit-tap-highlight-color: transparent;
     }
+    .btn::before { font-size: 16px; line-height: 1; }
+    .btn:hover { background: var(--surface-2); }
+    .btn:active { transform: scale(0.95); }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+    .btn-active { background: rgba(201,182,245,0.18); border-color: rgba(201,182,245,0.5); color: var(--lilac); }
+    .btn-muted { background: rgba(255,143,143,0.14); border-color: rgba(255,143,143,0.42); color: var(--coral); }
 
-    .btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
-    .btn:active { background: rgba(255,255,255,0.16); }
-
-    .btn-active {
-      background: rgba(74,222,128,0.12);
-      border-color: rgba(74,222,128,0.3);
-      color: #4ade80;
-    }
-
-    .btn-muted {
-      background: rgba(248,113,113,0.12);
-      border-color: rgba(248,113,113,0.3);
-      color: #f87171;
-    }
+    /* Icon glyphs via pseudo-elements so button.textContent updates keep them */
+    #btn-mute::before { content: "🔊"; }
+    #btn-mute.btn-muted::before { content: "🔇"; }
+    #btn-fullscreen::before { content: "⛶"; }
+    #btn-awake::before { content: "🌙"; }
+    #btn-awake.btn-active::before { content: "☀️"; }
+    #btn-push::before { content: "🔔"; }
 
     #alert-banner {
-      width: 100%;
-      max-width: 720px;
-      padding: 14px 20px;
-      text-align: center;
-      font-size: 15px;
-      font-weight: 600;
-      border-radius: 10px;
-      margin-top: 12px;
-      display: none;
+      width: 100%; max-width: 720px; padding: 16px 20px; text-align: center;
+      font-size: 15px; font-weight: 700; border-radius: var(--radius-sm);
+      margin-top: 14px; display: none;
     }
-
     #alert-banner.crying {
-      display: block;
-      background: rgba(248,113,113,0.15);
-      border: 1px solid rgba(248,113,113,0.4);
-      color: #f87171;
+      display: block; background: rgba(255,143,143,0.16);
+      border: 1px solid rgba(255,143,143,0.45); color: var(--coral);
       animation: alert-pulse 1s ease-in-out infinite;
     }
-
     #alert-banner.quiet {
-      display: block;
-      background: rgba(74,222,128,0.08);
-      border: 1px solid rgba(74,222,128,0.2);
-      color: #4ade80;
+      display: block; background: rgba(147,230,199,0.12);
+      border: 1px solid rgba(147,230,199,0.35); color: var(--mint);
     }
+    @keyframes alert-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
 
-    @keyframes alert-pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.6; }
+    #last-cry { width: 100%; max-width: 720px; padding: 10px 6px 0; font-size: 13px; color: var(--muted); text-align: center; }
+
+    #timeline, #cry-log {
+      width: 100%; max-width: 720px; margin-top: 18px; padding: 18px 20px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
     }
-
-    #timeline {
-      width: 100%;
-      max-width: 720px;
-      margin-top: 20px;
-      padding: 0 20px;
+    #timeline h2, #cry-log h2 {
+      font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 12px;
+      display: flex; align-items: center; gap: 8px;
     }
+    #timeline h2::before { content: "📈"; }
+    #cry-log h2::before { content: "📋"; }
 
-    #timeline h2 {
-      font-size: 14px;
-      font-weight: 500;
-      color: #888;
-      margin-bottom: 8px;
-    }
+    #timeline-canvas { width: 100%; height: 150px; background: var(--inset); border-radius: var(--radius-sm); }
 
-    #timeline-canvas {
-      width: 100%;
-      height: 150px;
-      background: rgba(255,255,255,0.03);
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 8px;
-    }
+    #timeline-stats { display: flex; justify-content: space-around; padding: 14px 0 0; font-size: 12px; color: var(--muted); }
+    #timeline-stats span { text-align: center; }
+    #timeline-stats strong { display: block; font-size: 20px; color: var(--text); font-weight: 700; margin-top: 2px; }
 
-    #timeline-stats {
-      display: flex;
-      justify-content: space-around;
-      padding: 10px 0;
-      font-size: 12px;
-      color: #777;
-    }
-
-    #timeline-stats span {
-      text-align: center;
-    }
-
-    #timeline-stats strong {
-      display: block;
-      font-size: 18px;
-      color: #ddd;
-      font-weight: 600;
-    }
-
-    #cry-log {
-      width: 100%;
-      max-width: 720px;
-      margin-top: 12px;
-      padding: 0 20px;
-    }
-
-    #cry-log h2 {
-      font-size: 14px;
-      font-weight: 500;
-      color: #888;
-      margin-bottom: 8px;
-    }
-
-    #cry-log-list {
-      max-height: 200px;
-      overflow-y: auto;
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 8px;
-      background: rgba(255,255,255,0.03);
-    }
-
-    .log-entry {
-      display: flex;
-      justify-content: space-between;
-      padding: 8px 12px;
-      font-size: 13px;
-      border-bottom: 1px solid rgba(255,255,255,0.04);
-    }
-
+    #cry-log-list { max-height: 200px; overflow-y: auto; border-radius: var(--radius-sm); background: var(--inset); }
+    .log-entry { display: flex; justify-content: space-between; padding: 10px 14px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.05); }
     .log-entry:last-child { border-bottom: none; }
+    .log-time { color: var(--muted); }
+    .log-conf { color: var(--coral); font-weight: 600; }
 
-    .log-time { color: #999; }
-    .log-conf { color: #f87171; font-weight: 500; }
-
-    #last-cry {
-      width: 100%;
-      max-width: 720px;
-      padding: 6px 20px;
-      font-size: 12px;
-      color: #666;
-      text-align: center;
-    }
-
-    #clock {
-      width: 100%;
-      max-width: 720px;
-      padding: 8px 20px;
-      font-size: 12px;
-      color: #555;
-      text-align: center;
-    }
+    #clock { width: 100%; max-width: 720px; padding: 16px 6px 0; font-size: 12px; color: var(--faint); text-align: center; }
   </style>
 </head>
 <body>
   <header>
     <span class="title">Babycall</span>
-    <div id="status-badge" class="status-loading">
-      <span id="status-dot"></span>
-      <span id="status-text">kobler til</span>
+    <div class="header-right">
+      <div id="status-badge" class="status-loading">
+        <span id="status-dot"></span>
+        <span id="status-text">kobler til</span>
+      </div>
     </div>
   </header>
 
   <div id="video-container">
-    <video id="player" autoplay muted playsinline controls></video>
+    <video-stream id="player"></video-stream>
+    <div id="live-pill"><span class="dot"></span>DIREKTE</div>
+    <div class="cam-label">Kamera 1</div>
+    <div id="tap-to-play">Trykk for å spille av</div>
+  </div>
+
+  <div id="video-container-2">
+    <video-stream id="player2"></video-stream>
+    <div class="cam-label">Kamera 2</div>
   </div>
 
   <div class="controls">
     <button class="btn btn-muted" id="btn-mute">Lyd av</button>
     <button class="btn" id="btn-fullscreen">Fullskjerm</button>
-    <button class="btn" id="btn-awake">Skjerm av</button>
+    <button class="btn" id="btn-awake" title="Hindrer at skjermen dimmes mens du følger med (mest nyttig på mobil)">Hold skjerm på</button>
     <button class="btn" id="btn-push">Varsling</button>
   </div>
 
@@ -303,14 +245,20 @@
 
   <div id="clock"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.light.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/nosleep.js@0.12.0/dist/NoSleep.min.js"></script>
-  <script>
-    const video = document.getElementById('player');
+  <script type="module" src="/video-stream.js"></script>
+  <script type="module">
+    // WebRTC player: go2rtc's <video-stream> custom element (registered by
+    // video-stream.js above). It owns the WebRTC/MSE connection + reconnect,
+    // so there's no hls.js and no segment-based latency to measure.
+    const playerEl = document.getElementById('player');
+    const video = playerEl.video || playerEl.querySelector('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.controls = false;   // live monitor, not a VOD player
     const statusBadge = document.getElementById('status-badge');
     const statusText = document.getElementById('status-text');
     const clockEl = document.getElementById('clock');
-    const streamUrl = '/stream/stream.m3u8';
 
     // Status
     function setStatus(msg, cls) {
@@ -361,56 +309,51 @@
       if (awake) {
         noSleep.enable();
         btnAwake.classList.add('btn-active');
-        btnAwake.textContent = 'Skjerm på';
+        btnAwake.textContent = 'Skjerm våken ✓';
       } else {
         noSleep.disable();
         btnAwake.classList.remove('btn-active');
-        btnAwake.textContent = 'Skjerm av';
+        btnAwake.textContent = 'Hold skjerm på';
       }
     });
 
-    // HLS stream
-    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+    const livePill = document.getElementById('live-pill');
+    const tapToPlay = document.getElementById('tap-to-play');
 
-    if (isSafari && video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = streamUrl;
-      video.addEventListener('loadeddata', () => setStatus('direkte', 'status-ok'));
-      video.addEventListener('error', (e) => {
-        console.error('Native HLS error:', e);
-        setStatus('feil', 'status-error');
-      });
-    } else if (Hls.isSupported()) {
-      const hls = new Hls({
-        liveSyncDurationCount: 1,
-        liveMaxLatencyDurationCount: 3,
-        lowLatencyMode: true,
-        enableWorker: true,
-      });
-      hls.loadSource(streamUrl);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => {
-          setStatus('trykk for å spille', 'status-loading');
-          video.addEventListener('play', () => setStatus('direkte', 'status-ok'), { once: true });
-        });
-        setStatus('direkte', 'status-ok');
-      });
-      hls.on(Hls.Events.ERROR, (_, data) => {
-        console.error('HLS error:', data.type, data.details, data);
-        if (data.fatal) {
-          setStatus('prøver igjen', 'status-error');
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError();
-          } else {
-            setTimeout(() => {
-              hls.loadSource(streamUrl);
-              hls.attachMedia(video);
-            }, 3000);
-          }
-        }
-      });
-    } else {
-      setStatus('ikke støttet', 'status-error');
+    function showTapToPlay() {
+      tapToPlay.classList.add('visible');
+      livePill.classList.add('offline');
+    }
+    function hideTapToPlay() {
+      tapToPlay.classList.remove('visible');
+      livePill.classList.remove('offline');
+    }
+    tapToPlay.addEventListener('click', () => video.play().then(hideTapToPlay).catch(() => {}));
+
+    video.addEventListener('playing', hideTapToPlay);
+    video.addEventListener('pause', () => {
+      // For a live monitor, pausing is almost always autoplay-blocked or
+      // backgrounded. Show the overlay.
+      if (!video.ended) showTapToPlay();
+    });
+
+    // Connect WebRTC + reflect play state in the status badge. Reconnect is
+    // handled by the <video-stream> component itself.
+    video.addEventListener('playing', () => setStatus('direkte', 'status-ok'));
+    video.addEventListener('loadeddata', () => setStatus('direkte', 'status-ok'));
+    video.addEventListener('waiting', () => setStatus('kobler til', 'status-loading'));
+    playerEl.mode = 'webrtc';
+    playerEl.background = true;
+    playerEl.src = new URL('go2rtc/api/ws?src=babycam', location.href);
+
+    // Second angle (C270, video-only — audio stays on camera 1).
+    const player2El = document.getElementById('player2');
+    if (player2El) {
+      const v2 = player2El.video || player2El.querySelector('video');
+      if (v2) { v2.muted = true; v2.playsInline = true; v2.controls = false; }
+      player2El.mode = 'webrtc';
+      player2El.background = true;
+      player2El.src = new URL('go2rtc/api/ws?src=babycam2', location.href);
     }
 
     // Cry detection via SSE
@@ -516,9 +459,9 @@
       for (let i = 1; i <= ySteps; i++) {
         const val = Math.round((maxCount / ySteps) * i);
         const y = padT + chartH * (1 - val / maxCount);
-        ctx.fillStyle = '#555';
+        ctx.fillStyle = '#9a8ca1';
         ctx.fillText(val.toString(), padL - 4, y);
-        ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(padL, y);
@@ -527,7 +470,7 @@
       }
 
       // Axis lines
-      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(padL, padT);
@@ -547,7 +490,7 @@
 
         if (barH > 0) {
           const intensity = 0.4 + 0.6 * (count / maxCount);
-          ctx.fillStyle = `rgba(248, 113, 113, ${intensity})`;
+          ctx.fillStyle = `rgba(255, 143, 143, ${intensity})`;
           ctx.fillRect(x, padT + chartH - barH, barW, barH);
         }
 
@@ -555,7 +498,7 @@
         if (bucket % 3 === 0) {
           const hourTs = now - bucket * 3600;
           const d = new Date(hourTs * 1000);
-          ctx.fillStyle = '#555';
+          ctx.fillStyle = '#9a8ca1';
           ctx.font = '9px -apple-system, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
@@ -623,7 +566,21 @@
         return;
       }
 
-      const reg = await navigator.serviceWorker.register('/sw.js');
+      let reg;
+      try {
+        reg = await navigator.serviceWorker.register('/sw.js');
+      } catch (err) {
+        // Browsers refuse to register a ServiceWorker on an origin with an
+        // untrusted TLS cert — a clicked-through self-signed cert is NOT
+        // enough. Until the cert is properly trusted on this device, push
+        // can't work, so say so instead of leaving a silently dead button.
+        console.warn('ServiceWorker registration failed (untrusted cert?):', err);
+        btnPush.textContent = 'Varsling utilgj.';
+        btnPush.classList.add('btn-muted');
+        btnPush.disabled = true;
+        btnPush.title = 'Krever at sertifikatet er klarert på denne enheten';
+        return;
+      }
 
       function updatePushBtn(on) {
         btnPush.textContent = on ? 'Varsling på' : 'Varsling av';
