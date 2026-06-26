@@ -114,10 +114,16 @@ def record_audio_chunk(device="default", duration=0.975, sample_rate=16000):
 
 def run_yamnet(device, interval):
     """Run YAMNet TFLite cry detection on live audio."""
-    import tflite_runtime.interpreter as tflite
+    # ai-edge-litert is Google's modern replacement for tflite-runtime,
+    # the only one with prebuilt wheels for Python 3.13 on aarch64.
+    # Fall back to tflite_runtime on older systems.
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+    except ImportError:
+        from tflite_runtime.interpreter import Interpreter
 
     print(f"[yamnet] Loading model from {YAMNET_MODEL}")
-    interpreter = tflite.Interpreter(model_path=str(YAMNET_MODEL))
+    interpreter = Interpreter(model_path=str(YAMNET_MODEL))
     interpreter.allocate_tensors()
 
     input_details = interpreter.get_input_details()
