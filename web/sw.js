@@ -12,7 +12,7 @@ self.addEventListener('push', (event) => {
       icon: '/icon.svg',
       badge: '/icon.svg',
       vibrate: [200, 100, 200, 100, 200],
-      tag: 'cry-alert',
+      tag: data.tag || 'cry-alert',
       renotify: true,
       requireInteraction: true,
     })

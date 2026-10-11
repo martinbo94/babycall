@@ -10,7 +10,6 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -161,6 +160,12 @@
       border: 1px solid rgba(255,143,143,0.45); color: var(--coral);
       animation: alert-pulse 1s ease-in-out infinite;
     }
+    #health-banner {
+      width: 100%; max-width: 720px; padding: 12px 16px; text-align: center;
+      font-size: 14px; font-weight: 600; border-radius: var(--radius-sm);
+      margin-top: 14px; background: rgba(255,196,107,0.14);
+      border: 1px solid rgba(255,196,107,0.5); color: #ffc46b;
+    }
     #alert-banner.quiet {
       display: block; background: rgba(147,230,199,0.12);
       border: 1px solid rgba(147,230,199,0.35); color: var(--mint);
@@ -225,6 +230,7 @@
     <button class="btn" id="btn-push">Varsling</button>
   </div>
 
+  <div id="health-banner" hidden></div>
   <div id="alert-banner"></div>
   <div id="last-cry"></div>
 
@@ -245,7 +251,6 @@
 
   <div id="clock"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/nosleep.js@0.12.0/dist/NoSleep.min.js"></script>
   <script type="module" src="/video-stream.js"></script>
   <script type="module">
     // WebRTC player: go2rtc's <video-stream> custom element (registered by
@@ -303,21 +308,38 @@
       else video.webkitEnterFullscreen?.();
     });
 
-    // NoSleep (keep screen on)
-    const noSleep = new NoSleep();
+    // Keep screen on — native Screen Wake Lock (iOS 16.4+, works in the
+    // Home Screen app on iOS 18.4+). The lock drops whenever the page is
+    // hidden, so re-acquire it when the page becomes visible again.
     const btnAwake = document.getElementById('btn-awake');
     let awake = false;
-    btnAwake.addEventListener('click', () => {
+    let wakeLock = null;
+    async function acquireWakeLock() {
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+      } catch (err) {
+        console.warn('Wake lock failed:', err);
+      }
+    }
+    if (!('wakeLock' in navigator)) {
+      btnAwake.disabled = true;
+      btnAwake.title = 'Denne nettleseren støtter ikke å holde skjermen på';
+    }
+    btnAwake.addEventListener('click', async () => {
       awake = !awake;
       if (awake) {
-        noSleep.enable();
+        await acquireWakeLock();
         btnAwake.classList.add('btn-active');
         btnAwake.textContent = 'Skjerm våken ✓';
       } else {
-        noSleep.disable();
+        await wakeLock?.release();
+        wakeLock = null;
         btnAwake.classList.remove('btn-active');
         btnAwake.textContent = 'Hold skjerm på';
       }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (awake && document.visibilityState === 'visible') acquireWakeLock();
     });
 
     const livePill = document.getElementById('live-pill');
@@ -427,8 +449,37 @@
       }
     }
 
+    // Health: the Pi's own checks (/api/health) plus "are we still hearing
+    // from the Pi at all" — a dead Pi or a dropped VPN can't report itself.
+    const healthBanner = document.getElementById('health-banner');
+    let lastEventAt = Date.now();
+    let piProblems = [];
+    function renderHealth() {
+      const msgs = [...piProblems];
+      if (Date.now() - lastEventAt > 30000) {
+        msgs.unshift('Mistet kontakt med babycall — sjekk nett / Tailscale');
+        piProblems = [];  // stale: we can't know the Pi's state
+      }
+      healthBanner.hidden = msgs.length === 0;
+      healthBanner.innerHTML = msgs.map(m => '⚠️ ' + m.replace(/[<>&]/g, '')).join('<br>');
+    }
+    function loadHealth() {
+      fetch('/api/health')
+        .then(r => r.json())
+        .then(h => { piProblems = Object.values(h.problems || {}); renderHealth(); })
+        .catch(() => renderHealth());
+    }
+    loadHealth();
+    setInterval(loadHealth, 30000);
+    setInterval(renderHealth, 5000);
+
     const evtSource = new EventSource('/events');
+    // The server sends a 'ping' every 10 s even when the detector is silent,
+    // so "no ping" means the Pi is unreachable, and a stopped detector shows
+    // up as its own problem from /api/health instead.
+    evtSource.addEventListener('ping', () => { lastEventAt = Date.now(); renderHealth(); });
     evtSource.onmessage = (e) => {
+      lastEventAt = Date.now();
       try {
         const event = JSON.parse(e.data);
         showAlert(event);
@@ -527,7 +578,10 @@
           ctx.font = '9px -apple-system, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
-          ctx.fillText(d.getHours().toString().padStart(2, '0') + ':00', x + barW / 2, padT + chartH + 4);
+          const label = d.getHours().toString().padStart(2, '0') + ':00';
+          const half = ctx.measureText(label).width / 2;
+          const lx = Math.min(Math.max(x + barW / 2, padL + half), W - padR - half);
+          ctx.fillText(label, lx, padT + chartH + 4);
         }
       }
 
@@ -600,10 +654,14 @@
         // enough. Until the cert is properly trusted on this device, push
         // can't work, so say so instead of leaving a silently dead button.
         console.warn('ServiceWorker registration failed (untrusted cert?):', err);
-        btnPush.textContent = 'Varsling utilgj.';
+        // On the LAN name (self-signed cert) push can never work — point to
+        // the Tailscale address, which has a trusted cert (REMOTE_ACCESS.md).
+        btnPush.textContent = 'Bruk Tailscale';
         btnPush.classList.add('btn-muted');
-        btnPush.disabled = true;
-        btnPush.title = 'Krever at sertifikatet er klarert på denne enheten';
+        btnPush.title = 'Varsling virker bare fra https://babycall.<tailnet>.ts.net';
+        btnPush.addEventListener('click', () => {
+          location.href = 'https://babycall.<tailnet>.ts.net' + location.pathname;
+        });
         return;
       }
 
@@ -613,8 +671,26 @@
         btnPush.classList.toggle('btn-muted', !on);
       }
 
+      // One subscription per device on the Pi (see server.py handle_subscribe).
+      let deviceId = null;
+      try {
+        deviceId = localStorage.getItem('babycall-device-id');
+        if (!deviceId) {
+          deviceId = crypto.randomUUID();
+          localStorage.setItem('babycall-device-id', deviceId);
+        }
+      } catch (e) {}
+      function saveSubscription(sub) {
+        return fetch('/api/push-subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscription: sub.toJSON(), deviceId }),
+        });
+      }
+
       const existing = await reg.pushManager.getSubscription();
       updatePushBtn(!!existing);
+      if (existing) saveSubscription(existing).catch(() => {});  // tag older subscriptions with this device
 
       btnPush.addEventListener('click', async () => {
         const sub = await reg.pushManager.getSubscription();
@@ -648,11 +724,7 @@
             applicationServerKey: rawKey,
           });
 
-          await fetch('/api/push-subscribe', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(newSub.toJSON()),
-          });
+          await saveSubscription(newSub);
 
           updatePushBtn(true);
         } catch (err) {

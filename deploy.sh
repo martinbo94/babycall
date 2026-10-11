@@ -74,6 +74,6 @@ if [ "$MEASURE" -eq 1 ]; then
     # track are present and decodable end-to-end on the Pi.
     ssh "$PI" "timeout 15 ffprobe -hide_banner -loglevel error -rtsp_transport tcp \
         -show_entries stream=codec_name,codec_type,width,height,sample_rate \
-        -of default=noprint_wrappers=1 rtsp://localhost:8554/babycam \
+        -of default=noprint_wrappers=1 rtsp://127.0.0.1:8554/babycam \
       || { echo 'WebRTC stream not healthy — check: sudo systemctl status babycall-go2rtc'; exit 1; }"
 fi
