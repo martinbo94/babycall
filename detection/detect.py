@@ -46,7 +46,7 @@ def write_event(event_type, confidence=0.0, details=None):
     event = {
         "ts": time.time(),
         "type": event_type,  # "cry", "quiet", "babble"
-        "confidence": round(confidence, 3),
+        "confidence": round(float(confidence), 3),  # numpy float32 is not JSON-serializable
     }
     if details:
         event["details"] = details
@@ -147,7 +147,11 @@ def run_yamnet(device, interval):
             audio = record_audio_chunk(device=device, duration=duration, sample_rate=sample_rate)
 
             # Run inference
-            interpreter.set_tensor(input_details[0]["index"], audio[np.newaxis, :])
+            # This YAMNet export takes a flat waveform (shape [15600]), not a
+            # batch — reshape to whatever the model declares so a batched
+            # export ([1, 15600]) would work too.
+            waveform = audio.astype(np.float32).reshape(input_details[0]["shape"])
+            interpreter.set_tensor(input_details[0]["index"], waveform)
             interpreter.invoke()
             scores = interpreter.get_tensor(output_details[0]["index"])[0]
 
