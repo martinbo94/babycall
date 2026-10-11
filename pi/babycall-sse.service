@@ -5,6 +5,7 @@ After=network-online.target
 [Service]
 Type=simple
 User=martinbo94
+StateDirectory=babycall
 ExecStart=/usr/bin/python3 /home/martinbo94/babycall/detection/server.py
 Restart=always
 RestartSec=5

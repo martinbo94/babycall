@@ -49,12 +49,13 @@ From a machine on the same network as the Pi (with SSH access to `martinbo94@bab
 
 ## Use
 
-Open in a browser on the same network:
+- **At home:** `https://babycall.local` (self-signed cert; push notifications won't register on it)
+- **Anywhere, incl. at home:** `https://babycall.<tailnet>.ts.net` — needs the Tailscale app connected on the device. Trusted Let's Encrypt cert, so this is the address to add to the Home Screen and enable push from. See [REMOTE_ACCESS.md](REMOTE_ACCESS.md).
+- **go2rtc panel (debug):** localhost-only on the Pi. `ssh -L 1984:localhost:1984 martinbo94@babycall.local`, then open `http://localhost:1984`.
 
-- **Web UI:** `https://babycall.local` — both camera angles, cry-detection status, 24h timeline, and event log
-- **go2rtc panel (debug):** `http://babycall.local:1984`
+The page keeps a live WebRTC connection open; cry detection fires an in-page banner + alert sound while the page is open, plus a push notification to every subscribed phone (delivered via Apple even when Tailscale is off).
 
-The page keeps a live WebRTC connection open; cry detection fires an in-page banner + alert sound while the page is open. (Browser push notifications additionally require the self-signed cert to be *trusted* on the device — a clicked-through cert is not enough.)
+Test a push without a crying baby: `ssh martinbo94@babycall.local python3 babycall/detection/test_push.py`
 
 ## Project layout
 

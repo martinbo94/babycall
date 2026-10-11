@@ -1,8 +1,9 @@
 # Remote access — research and decision (2026-09-13)
 
 Goal: open the babycall page from anywhere (iPhone Safari PWA on cellular, desktop browsers)
-with access limited to exactly two people. Status: **researched, decided on Tailscale, not yet
-implemented.** The implementation sketch at the bottom is for when someone is home with the Pi.
+with access limited to exactly two people. Status: **implemented 2026-10-11** — Pi on the tailnet as
+`babycall.<tailnet>.ts.net` (<tailscale-ip>), trusted cert live, internal ports locked to localhost.
+Remaining: phones (Tailscale app + re-add PWA from the ts.net address) and an on-cellular test.
 
 ## What in this repo decides the option
 
@@ -74,7 +75,20 @@ Yes, for the class of risk that matters here.
 - Hygiene worth doing during implementation anyway: bind go2rtc API + RTSP and `server.py` to
   `127.0.0.1`, and persist push subscriptions off tmpfs. On a tailnet these are defence-in-depth.
 
-## Implementation sketch (when home)
+## What was implemented (2026-10-11)
+
+- Tailscale 1.104.1 on the Pi, `--hostname=babycall`, owner login is an Apple "Hide My Email" relay address.
+- `pi/babycall-cert.service` + weekly `.timer` run `tailscale cert` into `/etc/ssl/babycall-ts/` and reload nginx.
+- `pi/nginx.conf` has one server block per name (LAN self-signed, Tailscale trusted) sharing
+  `pi/nginx-locations.conf`. Only `/go2rtc/api/ws` is proxied now; the rest of the go2rtc API returns 404.
+- Bound to 127.0.0.1: go2rtc API `:1984`, go2rtc RTSP `:8554`, push/SSE server `:8080`. Only nginx (80/443)
+  and WebRTC media (8555) listen on the network.
+- `stream/go2rtc.yaml` advertises the Tailscale IP as a second WebRTC candidate.
+- Push subscriptions moved from tmpfs to `/var/lib/babycall/` (systemd `StateDirectory`), so they survive reboots.
+- Found while verifying: cry detection had been failing on every frame (model input shape, then a JSON
+  serialization error), so no events or alerts were produced. Fixed in `detection/detect.py`.
+
+## Original implementation sketch
 
 1. `tailscale up` on the Pi, machine name `babycall`. In the admin console enable MagicDNS and HTTPS.
    Invite the second user (own login, own devices; free plan covers it).

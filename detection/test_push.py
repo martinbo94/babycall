@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from pywebpush import webpush
 
-SUBS_FILE = "/run/shm/babycall/push_subscriptions.json"
+SUBS_FILE = "/var/lib/babycall/push_subscriptions.json"
 VAPID_FILE = Path(__file__).parent / "vapid_keys.env"
 
 # Load VAPID keys

@@ -19,7 +19,10 @@ from threading import Thread, Lock
 
 EVENTS_FILE = "/run/shm/babycall/events.jsonl"
 CRY_LOG_FILE = "/run/shm/babycall/cry_log.jsonl"
-SUBSCRIPTIONS_FILE = "/run/shm/babycall/push_subscriptions.json"
+# Persistent (not tmpfs) so phones stay subscribed across reboots. systemd's
+# StateDirectory=babycall creates /var/lib/babycall owned by the service user.
+STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/babycall"))
+SUBSCRIPTIONS_FILE = STATE_DIR / "push_subscriptions.json"
 VAPID_FILE = Path(__file__).parent / "vapid_keys.env"
 PORT = 8080
 
@@ -286,7 +289,8 @@ def main():
     watcher.start()
 
     print(f"[sse] Serving on port {PORT}")
-    server = ThreadedHTTPServer(("0.0.0.0", PORT), SSEHandler)
+    # localhost only: nginx is the single front door (/api/, /events).
+    server = ThreadedHTTPServer(("127.0.0.1", PORT), SSEHandler)
     server.serve_forever()
 
 
