@@ -290,6 +290,9 @@
     btnMute.addEventListener('click', () => {
       video.muted = !video.muted;
       updateMuteBtn();
+      // iOS starts Web Audio suspended and only lets a user tap resume it.
+      // Without this the cry alert tone stays silent even with "Lyd på".
+      audioCtx.resume();
     });
 
     // Fullscreen
@@ -360,20 +363,42 @@
     const alertBanner = document.getElementById('alert-banner');
     let alertTimeout = null;
 
-    // Alert sound — generated tone (no external file needed)
+    // Alert sound — generated alarm (no external file needed). A ~3.5 s
+    // two-tone siren: 3 bursts of 4 square-wave beeps alternating high/low.
+    // Square waves sound much louder than sine at the same level, and the
+    // compressor lets us drive the level close to full scale without
+    // clipping. Still capped by the phone's media volume.
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     function playAlertSound() {
       if (video.muted) return;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.frequency.value = 880;
-      osc.type = 'sine';
-      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.8);
+      audioCtx.resume();
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.connect(audioCtx.destination);
+      const master = audioCtx.createGain();
+      master.gain.value = 0.9;
+      master.connect(comp);
+
+      const BEEP = 0.16, GAP = 0.06, PAUSE = 0.35, BURSTS = 3, PER_BURST = 4;
+      const TONES = [1319, 988];  // E6 / B5 — piercing, alarm-clock range
+      let t = audioCtx.currentTime + 0.02;
+      for (let b = 0; b < BURSTS; b++) {
+        for (let i = 0; i < PER_BURST; i++) {
+          const osc = audioCtx.createOscillator();
+          const env = audioCtx.createGain();
+          osc.type = 'square';
+          osc.frequency.value = TONES[i % 2];
+          env.gain.setValueAtTime(0.0001, t);
+          env.gain.exponentialRampToValueAtTime(1, t + 0.01);
+          env.gain.setValueAtTime(1, t + BEEP - 0.02);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + BEEP);
+          osc.connect(env);
+          env.connect(master);
+          osc.start(t);
+          osc.stop(t + BEEP + 0.01);
+          t += BEEP + GAP;
+        }
+        t += PAUSE;
+      }
     }
 
     const lastCryEl = document.getElementById('last-cry');
