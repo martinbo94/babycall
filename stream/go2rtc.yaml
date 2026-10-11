@@ -34,8 +34,10 @@ webrtc:
 
 streams:
   # Primary angle: CSI camera (H.264 passthrough, no transcode) + mic audio.
+  # --tuning-file: the NoIR module has no IR-cut filter, so the default imx219
+  # colour tuning renders everything pink/magenta. The _noir tuning corrects it.
   babycam:
-    - exec:rpicam-vid -t 0 --nopreview --inline --width 1280 --height 720 --framerate 24 --bitrate 2000000 --intra 12 -o -
+    - exec:rpicam-vid -t 0 --nopreview --tuning-file /usr/share/libcamera/ipa/rpi/vc4/imx219_noir.json --inline --width 1280 --height 720 --framerate 24 --bitrate 2000000 --intra 12 -o -
     - exec:ffmpeg -hide_banner -f alsa -ac 1 -ar 16000 -i babymic -c:a libopus -ar 48000 -ac 1 -b:a 32k -f rtsp {output}
   # Second angle: C270 USB webcam (video-only — audio stays on babycam). The
   # C270 has no onboard H.264, so MJPEG is decoded and re-encoded. Trying the
