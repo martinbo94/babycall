@@ -87,6 +87,9 @@ Yes, for the class of risk that matters here.
 - Push subscriptions moved from tmpfs to `/var/lib/babycall/` (systemd `StateDirectory`), so they survive reboots.
 - Found while verifying: cry detection had been failing on every frame (model input shape, then a JSON
   serialization error), so no events or alerts were produced. Fixed in `detection/detect.py`.
+  Then a third cause: live events lived in `/run/shm` (= `/dev/shm`), which systemd-logind's default
+  `RemoveIPC=yes` wipes whenever the user's last SSH session ends. Moved to the services' own
+  `/run/babycall` (RuntimeDirectory); the cry log moved to `/var/lib/babycall` so the timeline survives reboots.
 
 ## Original implementation sketch
 

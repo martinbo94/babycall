@@ -21,8 +21,12 @@ from pathlib import Path
 
 import numpy as np
 
-EVENTS_FILE = "/run/shm/babycall/events.jsonl"
-CRY_LOG_FILE = "/run/shm/babycall/cry_log.jsonl"
+# NOT /dev/shm (/run/shm): systemd-logind's default RemoveIPC=yes wipes a
+# user's /dev/shm files when their last login session ends, so every SSH
+# logout deleted this folder and broke detection. /run/babycall is the
+# services' own RuntimeDirectory (tmpfs, no SD wear, untouched by logouts).
+EVENTS_FILE = "/run/babycall/events.jsonl"
+CRY_LOG_FILE = "/var/lib/babycall/cry_log.jsonl"  # on disk: the 24h timeline survives reboots (cry events only, tiny)
 MODEL_DIR = Path(__file__).parent
 YAMNET_MODEL = MODEL_DIR / "yamnet.tflite"
 
