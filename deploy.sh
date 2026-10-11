@@ -28,8 +28,18 @@ ssh "$PI" "bash $REMOTE_DIR/pi/setup-https.sh"
 echo "=== Installing ALSA config (shared mic capture) ==="
 ssh "$PI" "sudo cp $REMOTE_DIR/pi/asound.conf /etc/asound.conf"
 
+echo "=== Tailscale HTTPS cert (trusted; enables remote access + push) ==="
+# Needs the Pi on the tailnet with HTTPS enabled in the admin console (REMOTE_ACCESS.md).
+# Must run before the nginx step: nginx.conf references this cert.
+ssh "$PI" "sudo cp $REMOTE_DIR/pi/babycall-cert.service $REMOTE_DIR/pi/babycall-cert.timer /etc/systemd/system/ \
+  && sudo systemctl daemon-reload \
+  && sudo systemctl enable --now babycall-cert.timer \
+  && sudo systemctl start babycall-cert.service \
+  && sudo ls -l /etc/ssl/babycall-ts/"
+
 echo "=== Installing nginx config ==="
-ssh "$PI" "sudo cp $REMOTE_DIR/pi/nginx.conf /etc/nginx/sites-available/babycall \
+ssh "$PI" "sudo cp $REMOTE_DIR/pi/nginx-locations.conf /etc/nginx/snippets/babycall-locations.conf \
+  && sudo cp $REMOTE_DIR/pi/nginx.conf /etc/nginx/sites-available/babycall \
   && sudo ln -sf /etc/nginx/sites-available/babycall /etc/nginx/sites-enabled/babycall \
   && sudo rm -f /etc/nginx/sites-enabled/default \
   && sudo nginx -t \
@@ -53,7 +63,8 @@ ssh "$PI" "sudo cp $REMOTE_DIR/pi/babycall-*.service /etc/systemd/system/ \
   && sudo systemctl restart babycall-go2rtc babycall-detect babycall-sse"
 
 echo "=== Done ==="
-echo "Open:  https://babycall.local"
+echo "Open:  https://babycall.local  (LAN)"
+echo "       https://babycall.<tailnet>.ts.net  (anywhere, Tailscale on)"
 
 if [ "$MEASURE" -eq 1 ]; then
     echo
@@ -63,6 +74,6 @@ if [ "$MEASURE" -eq 1 ]; then
     # track are present and decodable end-to-end on the Pi.
     ssh "$PI" "timeout 15 ffprobe -hide_banner -loglevel error -rtsp_transport tcp \
         -show_entries stream=codec_name,codec_type,width,height,sample_rate \
-        -of default=noprint_wrappers=1 rtsp://localhost:8554/babycam \
+        -of default=noprint_wrappers=1 rtsp://127.0.0.1:8554/babycam \
       || { echo 'WebRTC stream not healthy — check: sudo systemctl status babycall-go2rtc'; exit 1; }"
 fi

@@ -1,0 +1,14 @@
+[Unit]
+Description=Babycall: fetch/renew the Tailscale (Let's Encrypt) HTTPS cert
+# `tailscale cert` only contacts Let's Encrypt when the cert is missing or
+# close to expiry (90-day certs), so running it often is cheap. See REMOTE_ACCESS.md.
+After=tailscaled.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=TS_HOST=babycall.<tailnet>.ts.net
+ExecStartPre=/bin/mkdir -p /etc/ssl/babycall-ts
+ExecStart=/usr/bin/tailscale cert --cert-file /etc/ssl/babycall-ts/cert.pem --key-file /etc/ssl/babycall-ts/key.pem ${TS_HOST}
+# Pick up a renewed cert; no-op if nginx isn't running.
+ExecStartPost=/bin/systemctl try-reload-or-restart nginx

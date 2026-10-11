@@ -28,6 +28,7 @@ data/
 # Env / secrets
 .env
 detection/vapid_keys.env
+detection/pushover.env
 
 # Playwright MCP test artifacts
 .playwright-mcp/

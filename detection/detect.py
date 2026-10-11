@@ -21,8 +21,18 @@ from pathlib import Path
 
 import numpy as np
 
-EVENTS_FILE = "/run/shm/babycall/events.jsonl"
-CRY_LOG_FILE = "/run/shm/babycall/cry_log.jsonl"
+# NOT /dev/shm (/run/shm): systemd-logind's default RemoveIPC=yes wipes a
+# user's /dev/shm files when their last login session ends, so every SSH
+# logout deleted this folder and broke detection. /run/babycall is the
+# services' own RuntimeDirectory (tmpfs, no SD wear, untouched by logouts).
+EVENTS_FILE = "/run/babycall/events.jsonl"
+CRY_LOG_FILE = "/var/lib/babycall/cry_log.jsonl"  # on disk: the 24h timeline survives reboots (cry events only, tiny)
+# Per-frame scores for tuning CRY_SCORE_THRESHOLD on real crying. Only frames
+# with any cry signal are logged (a quiet room writes almost nothing); one
+# file per day, files older than SCORE_LOG_DAYS are deleted.
+SCORE_LOG_DIR = Path("/var/lib/babycall/scores")
+SCORE_LOG_MIN = 0.05
+SCORE_LOG_DAYS = 30
 MODEL_DIR = Path(__file__).parent
 YAMNET_MODEL = MODEL_DIR / "yamnet.tflite"
 
@@ -41,13 +51,17 @@ SMOOTHING_THRESHOLD = 0.6       # Fraction of window that must be cry
 COOLDOWN_SECONDS = 10           # Min seconds between cry alerts
 
 
-def write_event(event_type, confidence=0.0, details=None):
+def write_event(event_type, confidence=0.0, details=None, rms=None):
     """Append an event to the JSON-lines file (ephemeral, for SSE)."""
     event = {
         "ts": time.time(),
         "type": event_type,  # "cry", "quiet", "babble"
-        "confidence": round(confidence, 3),
+        "confidence": round(float(confidence), 3),  # numpy float32 is not JSON-serializable
     }
+    if rms is not None:
+        # Mic level of this frame (0..1 full scale). The SSE server's health
+        # watchdog uses it to spot a dead mic: digital silence for minutes.
+        event["rms"] = round(float(rms), 5)
     if details:
         event["details"] = details
 
@@ -73,6 +87,37 @@ def write_event(event_type, confidence=0.0, details=None):
     except Exception:
         pass
 
+
+
+_score_log_day = None
+
+
+def log_score(cry_score, top_class, top_score, rms, cry_fraction):
+    """Append one frame's scores to today's tuning log (see SCORE_LOG_DIR)."""
+    global _score_log_day
+    if cry_score < SCORE_LOG_MIN:
+        return
+    try:
+        day = time.strftime("%Y-%m-%d")
+        if day != _score_log_day:
+            SCORE_LOG_DIR.mkdir(parents=True, exist_ok=True)
+            cutoff = time.time() - SCORE_LOG_DAYS * 86400
+            for old in SCORE_LOG_DIR.glob("*.jsonl"):
+                if old.stat().st_mtime < cutoff:
+                    old.unlink()
+            _score_log_day = day
+        row = {
+            "ts": round(time.time(), 2),
+            "cry": round(float(cry_score), 3),
+            "top": int(top_class),
+            "top_score": round(float(top_score), 3),
+            "rms": round(float(rms), 5),
+            "window": round(float(cry_fraction), 2),
+        }
+        with open(SCORE_LOG_DIR / f"{day}.jsonl", "a") as f:
+            f.write(json.dumps(row) + "\n")
+    except Exception as e:
+        print(f"  warning: could not write score log: {e}")
 
 def run_simulate(interval):
     """Generate fake detection events for testing."""
@@ -147,7 +192,11 @@ def run_yamnet(device, interval):
             audio = record_audio_chunk(device=device, duration=duration, sample_rate=sample_rate)
 
             # Run inference
-            interpreter.set_tensor(input_details[0]["index"], audio[np.newaxis, :])
+            # This YAMNet export takes a flat waveform (shape [15600]), not a
+            # batch — reshape to whatever the model declares so a batched
+            # export ([1, 15600]) would work too.
+            waveform = audio.astype(np.float32).reshape(input_details[0]["shape"])
+            interpreter.set_tensor(input_details[0]["index"], waveform)
             interpreter.invoke()
             scores = interpreter.get_tensor(output_details[0]["index"])[0]
 
@@ -163,13 +212,15 @@ def run_yamnet(device, interval):
 
             cry_fraction = sum(history) / len(history)
             now = time.time()
+            rms = float(np.sqrt(np.mean(np.square(audio))))
+            log_score(cry_score, top_class, scores[top_class], rms, cry_fraction)
 
             if cry_fraction >= SMOOTHING_THRESHOLD and (now - last_alert_time) > COOLDOWN_SECONDS:
-                write_event("cry", cry_score)
+                write_event("cry", cry_score, rms=rms)
                 last_alert_time = now
                 print(f"  CRY detected (score={cry_score:.2f}, {cry_fraction:.0%} of window)")
             else:
-                write_event("quiet", cry_score)
+                write_event("quiet", cry_score, rms=rms)
                 if is_cry_frame:
                     print(f"  cry frame (score={cry_score:.2f}, {cry_fraction:.0%} of window, waiting...)")
 

@@ -13,18 +13,31 @@
 #        (mandatory for Safari WebRTC — it won't accept AAC). Reading babymic
 #        (not raw hw:) keeps the mic shared with the cry detector.
 
+# API + signaling: localhost only. Browsers reach it through nginx at /go2rtc/
+# (which is the only thing exposed); the debug panel is reachable with
+# `ssh -L 1984:localhost:1984 martinbo94@babycall.local` -> http://localhost:1984.
+# The API can define exec: streams (= shell on the Pi), so it must never be
+# reachable from the network directly.
 api:
-  listen: ":1984"
+  listen: "127.0.0.1:1984"
+
+# go2rtc's internal RTSP server: the exec: producers publish into it and
+# deploy.sh's health check reads from it. Nothing outside the Pi needs it.
+rtsp:
+  listen: "127.0.0.1:8554"
 
 webrtc:
-  listen: ":8555"
+  listen: ":8555"      # all interfaces: LAN (wlan0/eth0) and Tailscale (tailscale0)
   candidates:
-    - 10.0.0.27:8555   # Pi LAN IP — host ICE candidate for same-LAN clients
+    - 10.0.0.27:8555        # Pi LAN IP — for clients on the home network
+    - <tailscale-ip>:8555   # Pi Tailscale IP — for clients anywhere on the tailnet (REMOTE_ACCESS.md)
 
 streams:
   # Primary angle: CSI camera (H.264 passthrough, no transcode) + mic audio.
+  # --tuning-file: the NoIR module has no IR-cut filter, so the default imx219
+  # colour tuning renders everything pink/magenta. The _noir tuning corrects it.
   babycam:
-    - exec:rpicam-vid -t 0 --nopreview --inline --width 1280 --height 720 --framerate 24 --bitrate 2000000 --intra 12 -o -
+    - exec:rpicam-vid -t 0 --nopreview --tuning-file /usr/share/libcamera/ipa/rpi/vc4/imx219_noir.json --inline --width 1280 --height 720 --framerate 24 --bitrate 2000000 --intra 12 -o -
     - exec:ffmpeg -hide_banner -f alsa -ac 1 -ar 16000 -i babymic -c:a libopus -ar 48000 -ac 1 -b:a 32k -f rtsp {output}
   # Second angle: C270 USB webcam (video-only — audio stays on babycam). The
   # C270 has no onboard H.264, so MJPEG is decoded and re-encoded. Trying the

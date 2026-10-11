@@ -49,12 +49,49 @@ From a machine on the same network as the Pi (with SSH access to `martinbo94@bab
 
 ## Use
 
-Open in a browser on the same network:
+- **At home:** `https://babycall.local` (self-signed cert; push notifications won't register on it)
+- **Anywhere, incl. at home:** `https://babycall.<tailnet>.ts.net` — needs the Tailscale app connected on the device. Trusted Let's Encrypt cert, so this is the address to add to the Home Screen and enable push from. See [REMOTE_ACCESS.md](REMOTE_ACCESS.md).
+- **go2rtc panel (debug):** localhost-only on the Pi. `ssh -L 1984:localhost:1984 martinbo94@babycall.local`, then open `http://localhost:1984`.
 
-- **Web UI:** `https://babycall.local` — both camera angles, cry-detection status, 24h timeline, and event log
-- **go2rtc panel (debug):** `http://babycall.local:1984`
+The page keeps a live WebRTC connection open; cry detection fires an in-page banner + alert sound while the page is open, plus a push notification to every subscribed phone (delivered via Apple even when Tailscale is off).
 
-The page keeps a live WebRTC connection open; cry detection fires an in-page banner + alert sound while the page is open. (Browser push notifications additionally require the self-signed cert to be *trusted* on the device — a clicked-through cert is not enough.)
+Test a push without a crying baby: `ssh martinbo94@babycall.local python3 babycall/detection/test_push.py`
+
+## Alerts
+
+Every cry is sent two ways, plus a third that is optional:
+
+- **In the open app:** red banner + a 3.5 s siren (when the sound button says «Lyd på»).
+- **Web push** to every phone that turned on «Varsling» from the Tailscale address. Uses the standard iPhone notification sound; silenced by the ring/silent switch and by Focus modes unless Babycall is allowed in that Focus.
+- **Pushover (optional):** a critical alert that sounds through silent mode and Do Not Disturb, repeating every 30 s until someone taps it (max 5 min).
+
+The Pi also watches itself every 30 s (detector running, mic not silent, video service up, both cameras present) and pushes «Babycall virker ikke» when a problem lasts two checks in a row, then «Babycall virker igjen» when it clears. The page shows the same problems as an orange banner, plus «Mistet kontakt» when it stops hearing from the Pi.
+
+### Turning on Pushover
+
+1. Install **Pushover** on both phones and create an account on each (30-day trial, then a one-time purchase per platform).
+2. On pushover.net, **Create an Application/API Token** named Babycall, and note the token.
+3. Under **Groups**, create a delivery group containing both of you, and note the group key. One key then reaches both phones.
+4. In the Pushover app on each phone: Settings → enable **Critical Alerts**.
+5. Create `detection/pushover.env` (gitignored, never commit it):
+
+   ```
+   PUSHOVER_TOKEN=<application token>
+   PUSHOVER_USER=<group key>
+   ```
+
+6. Run `./deploy.sh`. The push server log should then say `[pushover] enabled`:
+   `ssh martinbo94@babycall.local journalctl -u babycall-sse -n 5`
+
+### Tuning cry detection
+
+Frames with any cry signal are logged per day under `/var/lib/babycall/scores/` (kept 30 days). After a few nights with real crying:
+
+```bash
+ssh martinbo94@babycall.local python3 babycall/tools/cry_scores.py
+```
+
+shows how many frames reached each score level, how many alerts fired, and which sound classes won near misses. Thresholds live at the top of `detection/detect.py`.
 
 ## Project layout
 
