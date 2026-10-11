@@ -54,7 +54,7 @@ first backend; ntfy/push backends plug in later without changing detection.
 
 - ~~**Audio in HLS stream**~~ — **DONE in v1.1**: WebRTC carries synced audio. go2rtc and detect.py share the C270 mic via the `babymic` dsnoop device. The dual-clock muxing problem that blocked this under HLS is gone because go2rtc owns the A/V merge (LATENCY.md iters 8–9). The "audio sharing options" below are now historical.
 - Night vision (IR LED board) — NoIR camera already in place, just needs an IR LED illuminator (940nm preferred for invisibility, 850nm gives sharper image on the IMX219)
-- Tailscale for remote access
+- Tailscale for remote access — **decided 2026-09-13, not yet implemented**; research, options and implementation sketch in `REMOTE_ACCESS.md`
 - HTTPS (self-signed) — needed if we ever want PWA, nice-to-have otherwise
 - Cry reason classification (hungry/tired/pain) via Donate-a-Cry fine-tuned model — experimental
 
