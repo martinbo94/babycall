@@ -2,6 +2,12 @@
 
 A self-hosted baby monitor on a Raspberry Pi 4: live video and sound to the phone with under half a second of delay, and a cry detector on the Pi that alerts the phone. Built for our own use at home.
 
+<p align="center">
+  <img src="docs/screenshot.png" width="300" alt="Babycall web UI on a phone: two camera tiles, a cry alert banner, cries per hour over the last 24 hours, and the event log with the kind of cry">
+  <br>
+  <sub>The web UI on a phone during a cry alert. Demo data; the video is left out on purpose.</sub>
+</p>
+
 ## Highlights
 
 - ⚡ **From ~18 s to ~0.4 s latency.** The first version streamed HLS and lagged ~18 s. Ten measured iterations later the stream is WebRTC through go2rtc, at ~0.4 s end-to-end with sound in sync. The full log, including what didn't work, is in [`LATENCY.md`](LATENCY.md).
