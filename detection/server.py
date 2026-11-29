@@ -304,9 +304,10 @@ def watch_events():
                             now = time.time()
                             if event.get("type") == "cry" and (now - last_push_time) > 30:
                                 last_push_time = now
-                                conf = round(event.get("confidence", 0) * 100)
-                                print(f"[push] cry ({conf}%), notifying")
-                                notify("Babycall", f"Gråt oppdaget ({conf}%)", 2)
+                                conf = min(100, round(event.get("confidence", 0) * 100))
+                                kind = event.get("kind", "Gråt")
+                                print(f"[push] {kind} ({conf}%), notifying")
+                                notify("Babycall", f"{kind} oppdaget ({conf}%)", 2)
 
                         except json.JSONDecodeError:
                             pass

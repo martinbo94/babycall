@@ -196,6 +196,7 @@
     .log-entry:last-child { border-bottom: none; }
     .log-time { color: var(--muted); }
     .log-conf { color: var(--coral); font-weight: 600; }
+    .log-kind { color: var(--muted); margin-right: 6px; }
 
     #clock { width: 100%; max-width: 720px; padding: 16px 6px 0; font-size: 12px; color: var(--faint); text-align: center; }
   </style>
@@ -425,13 +426,18 @@
 
     const lastCryEl = document.getElementById('last-cry');
 
+    // Cry log entries from before 2026-11-01 hold a summed score that can exceed 1.
+    function pct(confidence) {
+      return Math.min(100, Math.round(confidence * 100));
+    }
+
     function formatTime(ts) {
       return new Date(ts * 1000).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }
 
     function showAlert(event) {
       if (event.type === 'cry') {
-        alertBanner.textContent = 'Gråt oppdaget (' + Math.round(event.confidence * 100) + '%)';
+        alertBanner.textContent = (event.kind || 'Gråt') + ' oppdaget (' + pct(event.confidence) + '%)';
         alertBanner.className = 'crying';
         lastCryEl.textContent = 'Siste gråt: ' + formatTime(event.ts);
         playAlertSound();
@@ -616,8 +622,9 @@
         const t = new Date(e.ts * 1000);
         const time = t.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         const date = t.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
-        const conf = Math.round(e.confidence * 100);
-        return `<div class="log-entry"><span class="log-time">${date} ${time}</span><span class="log-conf">${conf}%</span></div>`;
+        const conf = pct(e.confidence);
+        const kind = e.kind ? `<span class="log-kind">${e.kind}</span> ` : '';
+        return `<div class="log-entry"><span class="log-time">${date} ${time}</span><span>${kind}<span class="log-conf">${conf}%</span></span></div>`;
       }).join('');
 
       if (events.length === 0) {

@@ -43,6 +43,13 @@ CLASS_WHIMPER = 21        # "Whimper"
 CLASS_WAIL = 22           # "Wail, moan"
 CLASS_SCREAMING = 11      # "Screaming"
 CRY_CLASSES = [CLASS_BABY_CRY, CLASS_CRYING, CLASS_WHIMPER, CLASS_WAIL]
+# Shown in the UI and push as "what kind of cry" (the strongest cry class).
+CRY_KIND_NO = {
+    CLASS_BABY_CRY: "Babygråt",
+    CLASS_CRYING: "Hulkegråt",
+    CLASS_WHIMPER: "Sutring",
+    CLASS_WAIL: "Hyling",
+}
 
 # Detection thresholds
 CRY_SCORE_THRESHOLD = 0.3       # Min score to count as a cry frame
@@ -51,13 +58,15 @@ SMOOTHING_THRESHOLD = 0.6       # Fraction of window that must be cry
 COOLDOWN_SECONDS = 10           # Min seconds between cry alerts
 
 
-def write_event(event_type, confidence=0.0, details=None, rms=None):
+def write_event(event_type, confidence=0.0, details=None, rms=None, kind=None):
     """Append an event to the JSON-lines file (ephemeral, for SSE)."""
     event = {
         "ts": time.time(),
         "type": event_type,  # "cry", "quiet", "babble"
         "confidence": round(float(confidence), 3),  # numpy float32 is not JSON-serializable
     }
+    if kind:
+        event["kind"] = kind  # Norwegian label of the strongest cry class
     if rms is not None:
         # Mic level of this frame (0..1 full scale). The SSE server's health
         # watchdog uses it to spot a dead mic: digital silence for minutes.
@@ -200,25 +209,33 @@ def run_yamnet(device, interval):
             interpreter.invoke()
             scores = interpreter.get_tensor(output_details[0]["index"])[0]
 
-            # Sum cry-related class scores
-            cry_score = sum(scores[c] for c in CRY_CLASSES)
+            # YAMNet scores each class independently (0..1, not softmax), so
+            # summing the four cry classes went up to ~2.2 ("217 %"). Combine
+            # them as "at least one cry class": 1 - prod(1 - s). Stays in 0..1,
+            # and equals the old sum for small scores, so the 0.3 threshold
+            # keeps its meaning.
+            cry_score = 1.0 - float(np.prod([1.0 - scores[c] for c in CRY_CLASSES]))
             top_class = int(np.argmax(scores))
+            kind = CRY_KIND_NO[max(CRY_CLASSES, key=lambda c: scores[c])]
             is_cry_frame = cry_score >= CRY_SCORE_THRESHOLD
 
             # Temporal smoothing
-            history.append(is_cry_frame)
+            history.append((is_cry_frame, cry_score, kind))
             if len(history) > SMOOTHING_WINDOW:
                 history.pop(0)
 
-            cry_fraction = sum(history) / len(history)
+            cry_fraction = sum(hit for hit, _, _ in history) / len(history)
             now = time.time()
             rms = float(np.sqrt(np.mean(np.square(audio))))
             log_score(cry_score, top_class, scores[top_class], rms, cry_fraction)
 
             if cry_fraction >= SMOOTHING_THRESHOLD and (now - last_alert_time) > COOLDOWN_SECONDS:
-                write_event("cry", cry_score, rms=rms)
+                # The alert is decided by the window, so report the window's
+                # peak — this frame alone can be a quiet gap (alerts showed 0 %).
+                _, peak, peak_kind = max(history, key=lambda h: h[1])
+                write_event("cry", peak, rms=rms, kind=peak_kind)
                 last_alert_time = now
-                print(f"  CRY detected (score={cry_score:.2f}, {cry_fraction:.0%} of window)")
+                print(f"  CRY detected ({peak_kind}, peak={peak:.2f}, {cry_fraction:.0%} of window)")
             else:
                 write_event("quiet", cry_score, rms=rms)
                 if is_cry_frame:
