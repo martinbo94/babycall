@@ -5,9 +5,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=martinbo94
+User=@BABYCALL_USER@
 ExecStartPre=/bin/mkdir -p /run/shm/babycall
-ExecStart=/home/martinbo94/babycall/stream/start.sh
+ExecStart=/home/@BABYCALL_USER@/babycall/stream/start.sh
 Restart=always
 RestartSec=5
 KillMode=mixed

@@ -1,14 +1,14 @@
 # Babycall
 
-A self-hosted baby monitor running on a Raspberry Pi: **low-latency WebRTC video + audio** to any browser on the home network, plus **on-device cry detection** that pushes real-time alerts to the page.
+A self-hosted baby monitor on a Raspberry Pi 4: live video and sound to the phone with under half a second of delay, and a cry detector on the Pi that alerts the phone. Built for our own use at home.
 
-- 📹 **Two camera angles** — CSI camera (with audio) + a USB webcam as a second angle
-- ⚡ **~0.4s end-to-end latency** over WebRTC (vs ~18s the old HLS approach hit)
-- 👂 **Cry detection** — YAMNet (TFLite) listening continuously, alerting the browser via SSE
-- 📱 Works in **iPhone Safari** and desktop browsers; dark, night-friendly UI (Norwegian)
-- 🔁 **Auto-start** — everything runs under systemd, restarts on failure and on boot
+## Highlights
 
-> Local/LAN use. The stream is served over the home network only.
+- ⚡ **From ~18 s to ~0.4 s latency.** The first version streamed HLS and lagged ~18 s. Ten measured iterations later the stream is WebRTC through go2rtc, at ~0.4 s end-to-end with sound in sync. The full log, including what didn't work, is in [`LATENCY.md`](LATENCY.md).
+- 👂 **Cry detection on the device.** YAMNet (TFLite) runs continuously on the Pi's CPU and scores the four AudioSet cry classes. N-of-M smoothing and a cooldown keep alerts from firing on a single cough. No audio leaves the house.
+- 🔔 **Alerts that reach a locked phone.** Web push to every subscribed phone, plus optional Pushover critical alerts that sound through silent mode. Remote access goes through Tailscale with a trusted Let's Encrypt cert, so no ports are open to the internet.
+- 🩺 **Watches itself.** Everything runs under systemd and restarts on failure. A health watchdog checks every 30 s that the detector runs, the mic isn't silent and both cameras are present. If something fails, it pushes «Babycall virker ikke».
+- 📹 **Two camera angles** (a NoIR CSI camera + a USB webcam that also serves as the shared microphone), in a dark, night-friendly web UI for iPhone Safari and desktop (Norwegian).
 
 ## How it works
 
@@ -38,24 +38,24 @@ A self-hosted baby monitor running on a Raspberry Pi: **low-latency WebRTC video
 
 ## Deploy
 
-From a machine on the same network as the Pi (with SSH access to `martinbo94@babycall.local`):
+From a machine on the same network as the Pi, with SSH access to it. First copy `deploy.env.example` to `deploy.env` and set at least `BABYCALL_USER` (the SSH user on the Pi). The Tailscale name and IP are read from the Pi when it is on a tailnet.
 
 ```bash
 ./deploy.sh              # rsync to the Pi, install configs + systemd services, restart
 ./deploy.sh --measure    # also runs a post-deploy WebRTC health check
 ```
 
-`deploy.sh` fetches the `go2rtc` binary if it's missing, installs `pi/asound.conf`, `pi/nginx.conf`, and the `babycall-go2rtc` / `babycall-detect` / `babycall-sse` services, and sets up the self-signed HTTPS cert.
+`deploy.sh` fills in the user, IPs and Tailscale name in the Pi-side configs (the `@BABYCALL_*@` placeholders), fetches the `go2rtc` binary if it's missing, installs `pi/asound.conf`, `pi/nginx.conf`, and the `babycall-go2rtc` / `babycall-detect` / `babycall-sse` services, and sets up the self-signed HTTPS cert.
 
 ## Use
 
 - **At home:** `https://babycall.local` (self-signed cert; push notifications won't register on it)
 - **Anywhere, incl. at home:** `https://babycall.<tailnet>.ts.net` — needs the Tailscale app connected on the device. Trusted Let's Encrypt cert, so this is the address to add to the Home Screen and enable push from. See [REMOTE_ACCESS.md](REMOTE_ACCESS.md).
-- **go2rtc panel (debug):** localhost-only on the Pi. `ssh -L 1984:localhost:1984 martinbo94@babycall.local`, then open `http://localhost:1984`.
+- **go2rtc panel (debug):** localhost-only on the Pi. `ssh -L 1984:localhost:1984 <user>@babycall.local`, then open `http://localhost:1984`.
 
 The page keeps a live WebRTC connection open; cry detection fires an in-page banner + alert sound while the page is open, plus a push notification to every subscribed phone (delivered via Apple even when Tailscale is off).
 
-Test a push without a crying baby: `ssh martinbo94@babycall.local python3 babycall/detection/test_push.py`
+Test a push without a crying baby: `ssh <user>@babycall.local python3 babycall/detection/test_push.py`
 
 ## Alerts
 
@@ -81,14 +81,14 @@ The Pi also watches itself every 30 s (detector running, mic not silent, video s
    ```
 
 6. Run `./deploy.sh`. The push server log should then say `[pushover] enabled`:
-   `ssh martinbo94@babycall.local journalctl -u babycall-sse -n 5`
+   `ssh <user>@babycall.local journalctl -u babycall-sse -n 5`
 
 ### Tuning cry detection
 
 Frames with any cry signal are logged per day under `/var/lib/babycall/scores/` (kept 30 days). After a few nights with real crying:
 
 ```bash
-ssh martinbo94@babycall.local python3 babycall/tools/cry_scores.py
+ssh <user>@babycall.local python3 babycall/tools/cry_scores.py
 ```
 
 shows how many frames reached each score level, how many alerts fired, and which sound classes won near misses. Thresholds live at the top of `detection/detect.py`.
@@ -103,9 +103,13 @@ shows how many frames reached each score level, how many alerts fired, and which
 | `web/` | Frontend (`index.html` + go2rtc's `video-rtc.js` / `video-stream.js`, PWA `sw.js`/`manifest.json`) |
 | `pi/` | systemd units, `nginx.conf`, `asound.conf` (the `babymic` dsnoop shared-mic config) |
 | `tools/` | `load_probe.py` (CPU/temp), plus HLS-era diagnostics |
-| `deploy.sh` | Sync + provision the Pi |
+| `deploy.sh` | Sync + provision the Pi (configured by `deploy.env`) |
 
 ## Docs
 
 - [`CLAUDE.md`](CLAUDE.md) — architecture, hardware notes, design decisions, future ideas
 - [`LATENCY.md`](LATENCY.md) — the streaming/latency iteration log (why it's WebRTC + 2 cameras now)
+
+## License
+
+MIT, see [`LICENSE`](LICENSE).

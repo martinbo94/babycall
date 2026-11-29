@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Summarise the cry-score tuning log on the Pi (see detect.py SCORE_LOG_DIR).
 
-    ssh martinbo94@babycall.local python3 babycall/tools/cry_scores.py [days]
+    ssh <user>@babycall.local python3 babycall/tools/cry_scores.py [days]
 
 Per day: how many frames carried cry signal at each score level, how many
 alerts fired, and which YAMNet classes won those frames. Frames near the

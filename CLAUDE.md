@@ -2,7 +2,7 @@
 
 ## Hardware
 
-- Raspberry Pi 4 Model B, 2GB RAM (hostname: `babycall.local`, user: `martinbo94`, SSH enabled)
+- Raspberry Pi 4 Model B, 2GB RAM (hostname: `babycall.local`, user: `<user>`, SSH enabled)
 - Pi OS: Raspberry Pi OS Lite (Trixie/Debian 13, 64-bit)
 - Camera: Raspberry Pi Camera Module V2 **NoIR** (connected via CSI) — IR-sensitive, needs IR LED illuminator for pitch-black night vision
 - Logitech C270 webcam (USB) — vendor:product `046d:0825`, ALSA card `U0x46d0x825`, video at `/dev/video1`. Serves **two roles**: the shared microphone (cry detection + stream audio, via the `babymic` dsnoop device) **and** a second video angle ("Kamera 2"). Note: the mic and the 2nd angle physically move together — it's one device.

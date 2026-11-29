@@ -663,12 +663,20 @@
         console.warn('ServiceWorker registration failed (untrusted cert?):', err);
         // On the LAN name (self-signed cert) push can never work — point to
         // the Tailscale address, which has a trusted cert (REMOTE_ACCESS.md).
-        btnPush.textContent = 'Bruk Tailscale';
+        // deploy.sh fills in the name; it stays empty without Tailscale.
+        const TS_HOST = '@BABYCALL_TS_HOST@';
         btnPush.classList.add('btn-muted');
-        btnPush.title = 'Varsling virker bare fra https://babycall.<tailnet>.ts.net';
-        btnPush.addEventListener('click', () => {
-          location.href = 'https://babycall.<tailnet>.ts.net' + location.pathname;
-        });
+        if (TS_HOST && !TS_HOST.startsWith('@')) {
+          btnPush.textContent = 'Bruk Tailscale';
+          btnPush.title = 'Varsling virker bare fra https://' + TS_HOST;
+          btnPush.addEventListener('click', () => {
+            location.href = 'https://' + TS_HOST + location.pathname;
+          });
+        } else {
+          btnPush.textContent = 'Varsling krever HTTPS';
+          btnPush.title = 'Varsling krever et gyldig sertifikat (se REMOTE_ACCESS.md)';
+          btnPush.disabled = true;
+        }
         return;
       }
 

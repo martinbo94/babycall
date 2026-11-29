@@ -3,6 +3,7 @@
 set -euo pipefail
 
 CERT_DIR="/etc/ssl/babycall"
+LAN_IP="$(hostname -I | awk '{print $1}')"
 sudo mkdir -p "$CERT_DIR"
 
 if [ -f "$CERT_DIR/cert.pem" ]; then
@@ -16,6 +17,6 @@ sudo openssl req -x509 -nodes -days 3650 \
   -keyout "$CERT_DIR/key.pem" \
   -out "$CERT_DIR/cert.pem" \
   -subj "/CN=babycall.local" \
-  -addext "subjectAltName=DNS:babycall.local,IP:10.0.0.27"
+  -addext "subjectAltName=DNS:babycall.local,IP:$LAN_IP"
 
 echo "=== Done. Certificate valid for 10 years ==="

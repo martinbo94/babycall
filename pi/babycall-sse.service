@@ -4,14 +4,14 @@ After=network-online.target
 
 [Service]
 Type=simple
-User=martinbo94
+User=@BABYCALL_USER@
 # /run/babycall (live events) shared with the other service, kept when one stops;
 # /var/lib/babycall (cry log, push subscriptions) persistent. See detect.py.
 RuntimeDirectory=babycall
 RuntimeDirectoryPreserve=yes
 StateDirectory=babycall
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/usr/bin/python3 /home/martinbo94/babycall/detection/server.py
+ExecStart=/usr/bin/python3 /home/@BABYCALL_USER@/babycall/detection/server.py
 Restart=always
 RestartSec=5
 StartLimitIntervalSec=60

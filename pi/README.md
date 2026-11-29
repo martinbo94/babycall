@@ -9,6 +9,6 @@ Raspberry Pi setup, configuration, and service management.
 ## Pi details
 
 - Hostname: babycall.local
-- User: martinbo94
+- User: whichever user you set as BABYCALL_USER
 - OS: Raspberry Pi OS Lite (Trixie/Debian 13, 64-bit)
-- SSH: `ssh martinbo94@babycall.local`
+- SSH: `ssh <user>@babycall.local`

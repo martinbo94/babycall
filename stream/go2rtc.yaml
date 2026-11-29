@@ -15,7 +15,7 @@
 
 # API + signaling: localhost only. Browsers reach it through nginx at /go2rtc/
 # (which is the only thing exposed); the debug panel is reachable with
-# `ssh -L 1984:localhost:1984 martinbo94@babycall.local` -> http://localhost:1984.
+# `ssh -L 1984:localhost:1984 <user>@babycall.local` -> http://localhost:1984.
 # The API can define exec: streams (= shell on the Pi), so it must never be
 # reachable from the network directly.
 api:
@@ -29,8 +29,8 @@ rtsp:
 webrtc:
   listen: ":8555"      # all interfaces: LAN (wlan0/eth0) and Tailscale (tailscale0)
   candidates:
-    - 10.0.0.27:8555        # Pi LAN IP — for clients on the home network
-    - <tailscale-ip>:8555   # Pi Tailscale IP — for clients anywhere on the tailnet (REMOTE_ACCESS.md)
+    - @BABYCALL_LAN_IP@:8555        # Pi LAN IP (filled in by deploy.sh) — for clients on the home network
+    - @BABYCALL_TS_IP@:8555         # Pi Tailscale IP (filled in by deploy.sh; line dropped without Tailscale) — REMOTE_ACCESS.md
 
 streams:
   # Primary angle: CSI camera (H.264 passthrough, no transcode) + mic audio.

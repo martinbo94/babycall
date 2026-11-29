@@ -2,7 +2,7 @@
 
 Goal: open the babycall page from anywhere (iPhone Safari PWA on cellular, desktop browsers)
 with access limited to exactly two people. Status: **implemented 2026-10-11** — Pi on the tailnet as
-`babycall.<tailnet>.ts.net` (<tailscale-ip>), trusted cert live, internal ports locked to localhost.
+`babycall.<tailnet>.ts.net`, trusted cert live, internal ports locked to localhost.
 Remaining: phones (Tailscale app + re-add PWA from the ts.net address) and an on-cellular test.
 
 ## What in this repo decides the option

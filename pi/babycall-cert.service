@@ -7,7 +7,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-Environment=TS_HOST=babycall.<tailnet>.ts.net
+Environment=TS_HOST=@BABYCALL_TS_HOST@
 ExecStartPre=/bin/mkdir -p /etc/ssl/babycall-ts
 ExecStart=/usr/bin/tailscale cert --cert-file /etc/ssl/babycall-ts/cert.pem --key-file /etc/ssl/babycall-ts/key.pem ${TS_HOST}
 # Pick up a renewed cert; no-op if nginx isn't running.

@@ -32,3 +32,4 @@ detection/pushover.env
 
 # Playwright MCP test artifacts
 .playwright-mcp/
+deploy.env
